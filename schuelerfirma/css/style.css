@@ -2294,3 +2294,8 @@ body:not([data-page="admin"]) .info-card .about-icon { background: transparent; 
 .quote-card p { margin: 10px 0; font-size: 1.02rem; line-height: 1.55; }
 .quote-card footer { color: var(--color-muted); font-weight: 600; }
 
+
+/* Teamfoto auf der Startseite */
+.team-photo { margin: 0 auto 36px; max-width: 760px; text-align: center; }
+.team-photo img { width: 100%; height: auto; display: block; border-radius: 20px; box-shadow: 0 8px 24px rgba(43,38,32,.08); }
+.team-photo figcaption { margin-top: 10px; color: var(--color-muted); font-size: .95rem; }

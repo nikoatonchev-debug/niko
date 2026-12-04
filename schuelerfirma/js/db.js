@@ -447,6 +447,9 @@ const SFDB = (function () {
     requireDb();
     const u = auth.currentUser;
     if (!u) throw withMessage("Bitte melde dich zuerst an.");
+    if (await orderingClosed()) {
+      throw withMessage("Der Bestellschluss ist vorbei – im Moment kann man leider nicht mehr bestellen.", "sf/closed");
+    }
     const qtyByProduct = {};
     items.forEach((i) => {
       qtyByProduct[i.productId] = (qtyByProduct[i.productId] || 0) + i.qty;
@@ -467,6 +470,13 @@ const SFDB = (function () {
         result = await runOrderTransaction();
         break;
       } catch (e) {
+        if (e && e.code === "permission-denied") {
+          // Gerade eben Bestellschluss geworden? Dann die richtige Meldung zeigen
+          getShopSettings(true);
+          if (await orderingClosed()) {
+            throw withMessage("Der Bestellschluss ist vorbei – im Moment kann man leider nicht mehr bestellen.", "sf/closed");
+          }
+        }
         if (e && e.code === "permission-denied" && attempt < 3) {
           await new Promise((r) => setTimeout(r, 150 * attempt));
           continue;
@@ -672,6 +682,42 @@ const SFDB = (function () {
   async function sendReadyEmail({ collection, orderId }) {
     return postToMailService({ collection, orderId });
   }
+  // ---------- Bestellschluss (im Admin-Bereich einstellbar) ----------
+  // settings/shop { orderDeadline: Zeitpunkt oder null }. Danach nimmt der Shop
+  // keine Bestellungen mehr an (das prüfen auch die Datenbank-Regeln).
+  let settingsPromise = null;
+  function getShopSettings(fresh) {
+    if (!settingsPromise || fresh) {
+      settingsPromise = (async () => {
+        try {
+          const s = await F.getDoc(F.doc(requireDb(), "settings", "shop"));
+          const d = s.exists() ? s.data() : {};
+          const dl = d.orderDeadline && typeof d.orderDeadline.toDate === "function" ? d.orderDeadline.toDate() : null;
+          return { orderDeadline: dl };
+        } catch (e) {
+          return { orderDeadline: null, unavailable: true };
+        }
+      })();
+    }
+    return settingsPromise;
+  }
+  async function setOrderDeadline(date) {
+    try {
+      await F.setDoc(F.doc(requireDb(), "settings", "shop"), { orderDeadline: date || null, updatedAt: F.serverTimestamp() });
+    } catch (e) {
+      if (e && e.code === "permission-denied") {
+        throw withMessage("Speichern ging nicht: Die neuen Datenbank-Regeln sind noch nicht veröffentlicht (siehe Anleitung).", "sf/rules");
+      }
+      throw e;
+    }
+    settingsPromise = null;
+  }
+  async function orderingClosed() {
+    const st = await getShopSettings();
+    await SF.timeReady;
+    return !!(st.orderDeadline && SF.now() > st.orderDeadline);
+  }
+
   // Rechnung per E-Mail: an die Adresse des Kontos, eine Kopie geht an die Schülerfirma
   function invoicesLive() {
     return window.SF_INVOICES_LIVE === true;
@@ -770,6 +816,9 @@ const SFDB = (function () {
     getProductImage,
     getAllProductImages,
     placeOrder,
+    getShopSettings,
+    setOrderDeadline,
+    orderingClosed,
     getMyOrders,
     getOrder,
     getAllOrders,

@@ -62,6 +62,21 @@ service cloud.firestore {
       }
     }
 
+    // ---------- Einstellungen (z. B. Bestellschluss): alle lesen, nur Admin ändert ----------
+    match /settings/{name} {
+      allow read: if true;
+      allow write: if isAdmin() && name == 'shop'
+        && request.resource.data.keys().hasOnly(['orderDeadline', 'updatedAt'])
+        && (request.resource.data.orderDeadline == null || request.resource.data.orderDeadline is timestamp);
+    }
+    // Bestellen geht nur bis zum eingestellten Bestellschluss (falls einer eingestellt ist)
+    function orderingOpen() {
+      let p = /databases/$(database)/documents/settings/shop;
+      return !exists(p)
+        || get(p).data.get('orderDeadline', null) == null
+        || request.time <= get(p).data.orderDeadline;
+    }
+
     // ---------- Produktfotos: jedes Foto ein eigenes Dokument ----------
     // (ein Dokument darf hoechstens 1 MB gross sein; so passen viele Fotos zu einem Produkt)
     match /productImages/{imageId} {
@@ -77,7 +92,7 @@ service cloud.firestore {
 
     // ---------- Bestellungen: Kund:in sieht nur die eigenen, Admin alle ----------
     match /orders/{orderId} {
-      allow create: if verified() && validOrder();
+      allow create: if verified() && validOrder() && orderingOpen();
       allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])

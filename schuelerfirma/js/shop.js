@@ -3,6 +3,7 @@
   let products = []; // aktuelle Produktliste aus der Datenbank
   let detailProduct = null;
   let detailImageIndex = 0;
+  let shopClosed = false; // Bestellschluss vorbei (im Admin-Bereich eingestellt)
   const chosenColor = {}; // Produkt-ID -> gewählter Farbname
 
   const esc = (s) => SF.escapeHtml(s);
@@ -157,9 +158,9 @@
           </div>
           <div class="product-meta">
             <span class="price">${SF.formatPrice(p.price)}</span>
-            <button class="btn btn-primary btn-small" data-add="${id}" ${soldOut ? "disabled" : ""}
-              aria-label="${soldOut ? "Ausverkauft" : esc(p.name) + " in den Warenkorb"}">
-              ${soldOut ? "Ausverkauft" : "In den Warenkorb"}
+            <button class="btn btn-primary btn-small" data-add="${id}" ${soldOut || shopClosed ? "disabled" : ""}
+              aria-label="${soldOut ? "Ausverkauft" : shopClosed ? "Bestellschluss vorbei" : esc(p.name) + " in den Warenkorb"}">
+              ${soldOut ? "Ausverkauft" : shopClosed ? "Bestellschluss" : "In den Warenkorb"}
             </button>
           </div>
         </div>
@@ -234,6 +235,7 @@
   }
 
   function addToCart(p, sizeFieldId, qtyFieldId) {
+    if (shopClosed) return;
     const size = document.getElementById(sizeFieldId).value;
     const qtyInput = document.getElementById(qtyFieldId);
     let qty = parseInt(qtyInput.value, 10);
@@ -329,7 +331,7 @@
       });
     }
     document.getElementById("cart-total").textContent = SF.formatPrice(cartTotal());
-    document.getElementById("checkout-btn").disabled = cart.length === 0;
+    document.getElementById("checkout-btn").disabled = cart.length === 0 || shopClosed;
     saveCart();
   }
 
@@ -496,8 +498,8 @@
     SF.wireQtyStepper("pd-qty");
 
     const addBtn = document.getElementById("pd-add");
-    addBtn.disabled = soldOut;
-    addBtn.textContent = soldOut ? "Ausverkauft" : "In den Warenkorb";
+    addBtn.disabled = soldOut || shopClosed;
+    addBtn.textContent = soldOut ? "Ausverkauft" : shopClosed ? "Bestellschluss" : "In den Warenkorb";
   }
 
   function openModal(id, initialFocus) {
@@ -510,8 +512,32 @@
     SFUI.closeDialog(document.getElementById(id));
   }
 
+  const CLOSED_TEXT = "Der Bestellschluss ist vorbei – im Moment kann man leider nicht mehr bestellen.";
+  function markClosed() {
+    if (shopClosed) return;
+    shopClosed = true;
+    document.body.classList.add("shop-closed");
+    shopNotice(CLOSED_TEXT, "error");
+    renderProducts();
+    if (detailProduct && !document.getElementById("product-detail-modal").classList.contains("hidden")) renderDetail();
+    const co = document.getElementById("checkout-btn");
+    if (co) co.disabled = true;
+  }
+  async function checkClosed() {
+    try {
+      if (await SFDB.orderingClosed()) markClosed();
+    } catch (e) {
+      /* ohne Einstellung: Shop bleibt offen */
+    }
+    return shopClosed;
+  }
+
   function startCheckout() {
     if (cart.length === 0) return;
+    if (shopClosed) {
+      shopNotice(CLOSED_TEXT, "error");
+      return;
+    }
     SFAuth.requireLogin(() => {
       if (cart.length === 0) return;
       const user = SFAuth.getCurrentUser();
@@ -574,10 +600,11 @@
     grid.setAttribute("aria-busy", "true");
     grid.innerHTML = `<p class="hint">Produkte werden geladen …</p>`;
     cart = loadSavedCart();
-    loadProducts().then(() => {
+    loadProducts().then(async () => {
       grid.removeAttribute("aria-busy");
-      handleReturnFromEmail();
+      if (!(await checkClosed())) handleReturnFromEmail();
     });
+    setInterval(checkClosed, 30000);
     renderCart();
 
     document.getElementById("cart-open-btn").addEventListener("click", () => openModal("cart-modal"));
@@ -614,7 +641,8 @@
       const phone = SF.clampText(document.getElementById("co-phone").value, 25);
 
       let error = null;
-      if (cart.length === 0) error = "Dein Warenkorb ist leer.";
+      if (await checkClosed()) error = CLOSED_TEXT;
+      else if (cart.length === 0) error = "Dein Warenkorb ist leer.";
       else if (new Set(cart.map((c) => c.productId)).size > SFDB.MAX_CART_PRODUCTS)
         error = `Bitte bestelle höchstens ${SFDB.MAX_CART_PRODUCTS} verschiedene Produkte auf einmal.`;
       else if (name.length < 2) error = "Bitte gib deinen Namen an.";
@@ -658,6 +686,7 @@
         }
       } catch (err) {
         SFUI.showMessage(msg, SFDB.errorMessage(err), "error");
+        if (err && err.code === "sf/closed") markClosed();
         if (err && (err.code === "sf/soldout" || err.code === "sf/gone")) {
           await loadProducts();
           renderCheckoutSummary();

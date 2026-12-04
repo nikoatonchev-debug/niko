@@ -1047,6 +1047,7 @@
     }
     renderInvoices();
     renderOrderSummary();
+    showDeadlineStatus(false).catch(() => {});
     if (orders.length === 0) {
       el.innerHTML = `<tr><td colspan="6" class="table-empty">Noch keine Bestellungen.</td></tr>`;
       return;
@@ -1329,7 +1330,149 @@
   setInterval(() => refreshOrdersQuietly(true), 60000);
 
   // ---------- Einstellungen ----------
+  // ---------- Bestellschluss ----------
+  const TZ = "Europe/Berlin";
+  // "2026-12-16" + "23:59" (Uhrzeit in Deutschland) -> echter Zeitpunkt
+  function berlinToDate(dateStr, timeStr) {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const [h, mi] = (timeStr || "23:59").split(":").map(Number);
+    const guess = Date.UTC(y, m - 1, d, h, mi, 59);
+    const shownInBerlin = (t) => Date.parse(new Date(t).toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T") + "Z");
+    let t = guess - (shownInBerlin(guess) - guess);
+    t = guess - (shownInBerlin(t) - t); // Sommer-/Winterzeit genau treffen
+    return new Date(t);
+  }
+  function deadlineLong(d) {
+    return d.toLocaleString("de-DE", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " Uhr";
+  }
+  async function deadlineStatusText(fresh) {
+    const st = await SFDB.getShopSettings(fresh);
+    await SF.timeReady;
+    const d = st.orderDeadline;
+    if (!d) return { text: "Kein Bestellschluss eingestellt – der Shop ist immer offen.", cls: "" , d };
+    if (SF.now() > d) return { text: `Shop ist ZU. Bestellschluss war ${deadlineLong(d)}.`, cls: "is-closed", d };
+    const dayNo = (x) => Date.parse(x.toLocaleDateString("sv-SE", { timeZone: TZ }));
+    const days = Math.round((dayNo(d) - dayNo(SF.now())) / 864e5);
+    return { text: `Shop ist offen bis ${deadlineLong(d)}${days > 1 ? ` (noch ${days} Tage)` : days === 1 ? " (morgen ist der letzte Tag)" : " (heute ist der letzte Tag)"}.`, cls: "is-open", d };
+  }
+  async function showDeadlineStatus(fresh) {
+    const info = await deadlineStatusText(fresh);
+    ["deadline-status", "orders-deadline-line"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = (id === "orders-deadline-line" ? "Bestellschluss: " : "") + info.text;
+      el.className = "deadline-status " + info.cls;
+    });
+    return info;
+  }
+  async function setupDeadline() {
+    const msg = document.getElementById("deadline-message");
+    const dateEl = document.getElementById("deadline-date");
+    const timeEl = document.getElementById("deadline-time");
+    const info = await showDeadlineStatus(true);
+    if (info.d) {
+      dateEl.value = info.d.toLocaleDateString("sv-SE", { timeZone: TZ });
+      timeEl.value = info.d.toLocaleTimeString("de-DE", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+    }
+    document.getElementById("deadline-save").addEventListener("click", () =>
+      guarded(async () => {
+        if (!dateEl.value) {
+          SFUI.showMessage(msg, "Bitte ein Datum auswählen.", "error");
+          return;
+        }
+        const d = berlinToDate(dateEl.value, timeEl.value || "23:59");
+        const past = d < SF.now();
+        if (!confirm(`Bestellschluss auf ${deadlineLong(d)} setzen?` + (past ? "\n\nAchtung: Das ist schon vorbei – der Shop ist dann SOFORT zu." : ""))) return;
+        try {
+          await SFDB.setOrderDeadline(d);
+          SFUI.showMessage(msg, "Gespeichert.", "success");
+        } catch (e) {
+          SFUI.showMessage(msg, SFDB.errorMessage(e), "error");
+        }
+        await showDeadlineStatus(true);
+      })
+    );
+    document.getElementById("deadline-clear").addEventListener("click", () =>
+      guarded(async () => {
+        if (!confirm("Bestellschluss entfernen? Dann kann man wieder jederzeit bestellen.")) return;
+        try {
+          await SFDB.setOrderDeadline(null);
+          dateEl.value = "";
+          SFUI.showMessage(msg, "Entfernt – der Shop ist jetzt immer offen.", "success");
+        } catch (e) {
+          SFUI.showMessage(msg, SFDB.errorMessage(e), "error");
+        }
+        await showDeadlineStatus(true);
+      })
+    );
+  }
+
+  // ---------- Export als Excel-Datei (CSV) – nur lesen ----------
+  function csvCell(v) {
+    let t = v === undefined || v === null ? "" : String(v);
+    // Schutz: Excel soll nichts als Formel ausführen
+    if (/^[=@\t\r]/.test(t) || /^[+-](?![\d\s()/]*$)/.test(t)) t = "'" + t;
+    return '"' + t.replace(/"/g, '""') + '"';
+  }
+  function downloadCsv(name, header, rows) {
+    const text = "\ufeff" + [header, ...rows].map((r) => r.map(csvCell).join(";")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+  const euro = (n) => (Number(n) || 0).toFixed(2).replace(".", ",");
+  const STATUS = { offen: "nicht abholbereit", abholbereit: "abholbereit", abgeholt: "abgeholt", angenommen: "angenommen", abgelehnt: "abgelehnt" };
+  function setupExport() {
+    const msg = document.getElementById("export-message");
+    const today = () => SF.berlinDateISO();
+    document.getElementById("export-orders-btn").addEventListener("click", () =>
+      guarded(async () => {
+        try {
+          const list = await SFDB.getAllOrders();
+          if (!products.length) products = await SFDB.getProducts().catch(() => []);
+          const rows = [];
+          list.forEach((o) =>
+            (o.items || []).forEach((i) =>
+              rows.push([
+                SF.formatDate(o.date), "#" + String(o.id).slice(-6).toUpperCase(), SFInvoice.number(o),
+                o.customerName, o.klasse, o.phone, o.username, STATUS[o.status] || o.status,
+                i.name, i.color, logoColor(i.productId, i.color), i.size, Number(i.qty) || 0,
+                euro(i.price), euro((Number(i.price) || 0) * (Number(i.qty) || 0)), euro(o.total),
+              ])
+            )
+          );
+          downloadCsv(`Bestellungen_${today()}.csv`,
+            ["Datum", "Bestellnr.", "Rechnungsnr.", "Name", "Klasse", "Telefon", "Konto", "Status", "Produkt", "Farbe", "Logo", "Größe", "Menge", "Einzelpreis €", "Zeile €", "Bestellung gesamt €"],
+            rows);
+          SFUI.showMessage(msg, `${list.length} Bestellungen (${rows.length} Zeilen) heruntergeladen.`, "success");
+        } catch (e) {
+          SFUI.showMessage(msg, SFDB.errorMessage(e), "error");
+        }
+      })
+    );
+    document.getElementById("export-special-btn").addEventListener("click", () =>
+      guarded(async () => {
+        try {
+          const list = await SFDB.getAllSpecialOrders();
+          downloadCsv(`Spezialbestellungen_${today()}.csv`,
+            ["Datum", "Bestellnr.", "Name", "Klasse", "Telefon", "Konto", "Status", "Größe", "Menge", "Wunsch"],
+            list.map((o) => [SF.formatDate(o.date), "#" + String(o.id).slice(-6).toUpperCase(), o.name, o.klasse, o.phone, o.username, STATUS[o.status] || o.status, o.groesse, o.menge, o.wunsch]));
+          SFUI.showMessage(msg, `${list.length} Spezialbestellungen heruntergeladen.`, "success");
+        } catch (e) {
+          SFUI.showMessage(msg, SFDB.errorMessage(e), "error");
+        }
+      })
+    );
+  }
+
   function setupSettings() {
+    setupDeadline();
+    setupExport();
     const msg = document.getElementById("password-message");
     document.getElementById("admin-reset-btn").addEventListener("click", async () => {
       const user = SFDB.currentUser();

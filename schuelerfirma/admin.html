@@ -128,6 +128,7 @@
           <!-- Bestellungen -->
           <div class="admin-panel" id="panel-orders">
             <p class="form-message hidden" id="orders-notice"></p>
+            <p id="orders-deadline-line" class="deadline-status"></p>
             <div id="orders-summary"></div>
             <div class="table-wrap">
               <table>
@@ -281,6 +282,33 @@
 
           <!-- Einstellungen -->
           <div class="admin-panel" id="panel-settings">
+            <div class="card narrow-card-left mb-16" id="deadline-card">
+              <h3>Bestellschluss</h3>
+              <p class="hint">Bis wann kann man im Shop bestellen? Danach ist der Shop automatisch zu
+                (Knöpfe aus, Hinweis auf Startseite und im Shop). Spezialbestellungen bleiben offen.</p>
+              <p id="deadline-status" class="deadline-status"></p>
+              <div class="deadline-fields">
+                <div class="field">
+                  <label for="deadline-date">Datum (letzter Bestelltag)</label>
+                  <input type="date" id="deadline-date">
+                </div>
+                <div class="field">
+                  <label for="deadline-time">Uhrzeit</label>
+                  <input type="time" id="deadline-time" value="23:59">
+                </div>
+              </div>
+              <button type="button" class="btn btn-primary" id="deadline-save">Bestellschluss speichern</button>
+              <button type="button" class="btn btn-outline" id="deadline-clear">Kein Bestellschluss (Shop immer offen)</button>
+              <div id="deadline-message" class="form-message hidden"></div>
+            </div>
+            <div class="card narrow-card-left mb-16">
+              <h3>Sicherungskopie / Excel</h3>
+              <p class="hint">Lädt alle Bestellungen als Datei herunter, die man mit Excel, Numbers oder
+                LibreOffice öffnen kann. Es wird nur gelesen, nichts verändert.</p>
+              <button type="button" class="btn btn-primary" id="export-orders-btn">Shop-Bestellungen herunterladen</button>
+              <button type="button" class="btn btn-outline" id="export-special-btn">Spezialbestellungen herunterladen</button>
+              <div id="export-message" class="form-message hidden"></div>
+            </div>
             <div class="card narrow-card-left">
               <h3>Konto &amp; Passwort</h3>
               <p class="hint">Angemeldet als <strong id="admin-email-label"></strong>.</p>

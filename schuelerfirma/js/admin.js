@@ -1011,7 +1011,24 @@
         </div>`;
       })
       .join("");
+    // Geld: bezahlt wird bar bei der Abholung -> "abgeholt" = Geld bekommen
+    const money = (list) => list.reduce((n, o) => n + (Number(o.total) || 0), 0);
+    const paid = counted.filter((o) => o.status === "abgeholt");
+    const open = counted.filter((o) => o.status !== "abgeholt");
+    const ready = open.filter((o) => o.status === "abholbereit");
     box.innerHTML = `
+      <div class="money-grid">
+        <div class="money-box money-open">
+          <div class="money-label">Noch nicht bekommen</div>
+          <div class="money-value">${SF.formatPrice(money(open))}</div>
+          <div class="money-sub">${open.length} ${open.length === 1 ? "Bestellung" : "Bestellungen"} noch nicht abgeholt${ready.length ? ` · davon ${SF.formatPrice(money(ready))} schon abholbereit` : ""}</div>
+        </div>
+        <div class="money-box money-paid">
+          <div class="money-label">Schon bekommen</div>
+          <div class="money-value">${SF.formatPrice(money(paid))}</div>
+          <div class="money-sub">${paid.length} ${paid.length === 1 ? "Bestellung" : "Bestellungen"} abgeholt &amp; bar bezahlt</div>
+        </div>
+      </div>
       <h2 class="sum-title">Übersicht: Was müssen wir einkaufen?</h2>
       <p class="hint">Alle ${counted.length} Bestellungen zusammengezählt (auch schon abgeholte): <strong>${all} Teile</strong>.
       Druckfarbe: <strong>${ink["weiß"]}×</strong> Logo weiß, <strong>${ink.dunkelblau}×</strong> Logo dunkelblau.</p>
@@ -1295,6 +1312,21 @@
     await Promise.all([renderProducts(), renderOrders(), renderSpecial(), renderReviewsAdmin(), renderUsers()]);
     renderStats();
   }
+
+  // Neue Bestellungen von selbst anzeigen: jede Minute und beim Zurückkommen
+  // zum Tab die Bestellungen neu laden (nur lesen, es wird nichts geändert).
+  let lastOrdersRefresh = Date.now();
+  async function refreshOrdersQuietly(force) {
+    const dash = document.getElementById("admin-dashboard");
+    if (!dash || dash.classList.contains("hidden") || document.visibilityState !== "visible") return;
+    if (!force && Date.now() - lastOrdersRefresh < 5000) return;
+    lastOrdersRefresh = Date.now();
+    await renderOrders();
+    renderStats();
+  }
+  document.addEventListener("visibilitychange", () => refreshOrdersQuietly(false));
+  window.addEventListener("focus", () => refreshOrdersQuietly(false));
+  setInterval(() => refreshOrdersQuietly(true), 60000);
 
   // ---------- Einstellungen ----------
   function setupSettings() {

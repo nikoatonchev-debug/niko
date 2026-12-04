@@ -615,7 +615,7 @@
           continue;
         }
         try {
-          const img = await SF.resizeImageFile(file, 800, 150 * 1024);
+          const img = await SF.resizeImageFile(file, 1400, 450 * 1024);
           colorGroups.push(newGroup([newPhoto(img)])); // jedes neue Foto erst mal eigene Gruppe
         } catch (err) {
           problems.push(`„${file.name}“ konnte nicht gelesen werden.`);

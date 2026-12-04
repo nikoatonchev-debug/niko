@@ -19,29 +19,23 @@
       <div class="container">
         <h1 class="section-title">Unser Shop</h1>
         <p class="section-subtitle">Alle Pullis sind von uns selbst im Siebdruck bedruckt. Größe wählen, in den Warenkorb legen, bestellen.</p>
-        <div class="deadline-box">
-          <div class="deadline-main">
-            <span class="icon deadline-icon" data-icon="clock"></span>
-            <p class="deadline-text"><strong>Bestellen bis 16. Dezember.</strong> Gedruckt wird erst danach.</p>
-            <button type="button" class="info-btn" data-info-toggle="deadline-why-shop" aria-expanded="false" aria-controls="deadline-why-shop" aria-label="Warum wird erst danach gedruckt?">i</button>
+        <div class="info-strip deadline-box" data-strip>
+          <div class="info-strip-row">
+            <span class="chip"><span class="icon chip-icon" data-icon="clock"></span><span class="deadline-text"><strong>Bestellen bis 16. Dezember</strong></span></span>
+            <span class="chip"><span class="icon chip-icon" data-icon="pin"></span>Abholung freitags ab 11 Uhr · alte Apotheke</span>
+            <span class="chip"><span class="icon chip-icon" data-icon="cash"></span>Nur bar bei Abholung</span>
+            <span class="strip-actions">
+              <button type="button" class="info-btn" data-info-toggle="strip-more" aria-expanded="false" aria-controls="strip-more" aria-label="Mehr Infos zu Bestellung und Abholung">i</button>
+              <button type="button" class="strip-video" data-video-trigger><span class="icon-camera"></span> Video</button>
+            </span>
           </div>
-          <p class="deadline-why" id="deadline-why-shop" hidden>
-            <strong>Warum erst danach?</strong> Die leeren Pullis und T-Shirts, die wir im Siebdruck bedrucken,
-            müssen wir selbst einkaufen. Würden wir für jede Bestellung einzeln nachbestellen, bräuchten wir
-            fast jeden Tag eine neue Lieferung. Deshalb sammeln wir erst alle Bestellungen, kaufen dann alles
-            auf einmal ein und drucken danach alle zusammen. Sobald dein Teil abholbereit ist, bekommst du eine E-Mail.
-          </p>
-        </div>
-        <div class="pickup-banner mb-32">
-          <div class="icon" data-icon="cash"></div>
-          <div class="pickup-banner-text">
-            <strong>Abholung: jeden Freitag ab 11 Uhr bei der alten Apotheke</strong>
-            Bezahlung ausschließlich bar bei Abholung &ndash; kein PayPal, keine Online-Zahlung.
-            Alle Preise sind Endpreise, es fallen keine Versandkosten an.
+          <div class="deadline-why" id="strip-more" hidden>
+            <p><strong>Warum wird erst danach gedruckt?</strong> Die leeren Pullis und T-Shirts müssen wir selbst einkaufen.
+              Deshalb sammeln wir erst alle Bestellungen, kaufen dann alles auf einmal ein und drucken danach alle zusammen.
+              Sobald dein Teil abholbereit ist, bekommst du eine E-Mail.</p>
+            <p><strong>Bezahlen:</strong> ausschließlich bar bei Abholung – kein PayPal, keine Online-Zahlung.
+              Alle Preise sind Endpreise, keine Versandkosten.</p>
           </div>
-          <button type="button" class="btn video-btn" data-video-trigger>
-            <span class="icon-camera"></span> Video ansehen
-          </button>
         </div>
         <h2 class="sr-only">Produkte</h2>
         <div class="grid product-grid" id="product-grid"></div>

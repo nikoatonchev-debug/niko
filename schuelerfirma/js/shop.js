@@ -7,6 +7,8 @@
   const chosenColor = {}; // Produkt-ID -> gewählter Farbname
 
   const esc = (s) => SF.escapeHtml(s);
+  // Nur für die Anzeige: „Dackel-Hoodie – Montessori-Schule Dietramszell“ -> „Dackel-Hoodie“
+  const shortName = (n) => String(n || "").replace(/\s*[–-]\s*Montessori-Schule Dietramszell\s*$/i, "");
 
   // Warenkorb im Browser merken: So ist er nicht weg, wenn man zwischendurch
   // die Seite verlässt (z. B. um den Bestätigungslink in der E-Mail anzuklicken).
@@ -140,7 +142,7 @@
           ${soldOut ? `<div class="sold-out-overlay"><span class="sold-out-text">Ausverkauft</span></div>` : ""}
         </div>
         <div class="product-body">
-          <h3><button type="button" class="link-btn" data-open-detail="${id}">${esc(p.name)}</button></h3>
+          <h3><button type="button" class="link-btn" data-open-detail="${id}">${esc(shortName(p.name))}</button></h3>
           <p class="product-desc product-desc-short" data-open-detail="${id}" title="Ganze Beschreibung anzeigen">${esc(p.description || "")}</p>
           ${
             remaining !== null && !soldOut
@@ -289,7 +291,7 @@
         (c, i) => `
         <div class="cart-line">
           <div class="cart-line-info">
-            <strong>${esc(c.name)}</strong>
+            <strong>${esc(shortName(c.name))}</strong>
             Größe ${esc(c.size)} &middot;
             ${
               c.color
@@ -481,7 +483,7 @@
       });
     });
 
-    document.getElementById("pd-name").textContent = p.name;
+    document.getElementById("pd-name").textContent = shortName(p.name);
     document.getElementById("pd-desc").textContent = p.description || "";
     document.getElementById("pd-price").textContent = SF.formatPrice(p.price);
     document.getElementById("pd-stock-hint").textContent =
@@ -598,7 +600,9 @@
   function setup() {
     const grid = document.getElementById("product-grid");
     grid.setAttribute("aria-busy", "true");
-    grid.innerHTML = `<p class="hint">Produkte werden geladen …</p>`;
+    grid.innerHTML = Array(2).fill(`<div class="product-card skeleton" aria-hidden="true">
+        <div class="sk-img"></div><div class="product-body"><div class="sk-line w60"></div><div class="sk-line"></div><div class="sk-line w80"></div><div class="sk-line w40"></div></div>
+      </div>`).join("");
     cart = loadSavedCart();
     loadProducts().then(async () => {
       grid.removeAttribute("aria-busy");

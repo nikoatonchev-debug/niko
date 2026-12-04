@@ -25,6 +25,12 @@
       box.hidden = false;
       const closed = SF.now() > d;
       box.classList.toggle("deadline-closed", closed);
+      if (box.hasAttribute("data-strip")) {
+        text.innerHTML = closed
+          ? `<strong>Bestellschluss war am ${SF.escapeHtml(deadlineText(d))}</strong>`
+          : `<strong>Bestellen bis ${SF.escapeHtml(deadlineText(d))}</strong>`;
+        return;
+      }
       text.innerHTML = closed
         ? `<strong>Bestellschluss war am ${SF.escapeHtml(deadlineText(d))}.</strong> Gerade kann man nicht mehr bestellen.`
         : `<strong>Bestellen bis ${SF.escapeHtml(deadlineText(d))}.</strong> Gedruckt wird erst danach.`;

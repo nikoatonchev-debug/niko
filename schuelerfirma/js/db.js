@@ -36,11 +36,34 @@ const SFDB = (function () {
       F.connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
       F.connectFirestoreEmulator(db, "127.0.0.1", 8080);
     }
-    F.onAuthStateChanged(auth, (u) => {
+    F.onAuthStateChanged(auth, async (u) => {
       user = u;
+      await checkExtraAdmin(u);
       readyResolve();
       notify();
     });
+  }
+
+  // Weitere Admins (vom Hauptkonto hinzugefügt) stehen in der Sammlung "admins".
+  // Ob jemand wirklich Admin ist, entscheiden trotzdem die Datenbank-Regeln.
+  let extraAdminFor = null;
+  async function checkExtraAdmin(u) {
+    extraAdminFor = null;
+    if (!u || !u.emailVerified || !db) return;
+    const email = (u.email || "").toLowerCase();
+    if (ADMIN_EMAILS.includes(email)) return;
+    // Direkt nach dem Anmelden kennt die Datenbank das neue Login manchmal
+    // noch nicht (dann "keine Berechtigung") – deshalb kurz nochmal versuchen.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const s = await F.getDoc(F.doc(db, "admins", email));
+        if (s.exists() && auth.currentUser && auth.currentUser.uid === u.uid) extraAdminFor = u.uid;
+        return;
+      } catch (e) {
+        if (!e || e.code !== "permission-denied") return; // offline o. Ä.: kein Admin
+        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+      }
+    }
   }
 
   function snap(u) {
@@ -51,7 +74,8 @@ const SFDB = (function () {
       email,
       username: u.displayName || email.split("@")[0],
       emailVerified: !!u.emailVerified,
-      isAdmin: !!u.emailVerified && ADMIN_EMAILS.includes(email),
+      isAdmin: !!u.emailVerified && (ADMIN_EMAILS.includes(email) || extraAdminFor === u.uid),
+      isMainAdmin: !!u.emailVerified && ADMIN_EMAILS.includes(email),
     };
   }
   function notify() {
@@ -205,6 +229,7 @@ const SFDB = (function () {
     requireDb();
     const cred = await F.signInWithEmailAndPassword(auth, email, password);
     user = cred.user;
+    await checkExtraAdmin(user);
     return snap(user);
   }
 
@@ -225,6 +250,7 @@ const SFDB = (function () {
     await F.reload(auth.currentUser);
     // Neues Token nur, wenn jetzt bestätigt (damit die Datenbank es sieht)
     if (auth.currentUser.emailVerified) await auth.currentUser.getIdToken(true);
+    if (auth.currentUser.emailVerified) await checkExtraAdmin(auth.currentUser);
     user = auth.currentUser;
     notify();
     return snap(user);
@@ -682,6 +708,62 @@ const SFDB = (function () {
   async function sendReadyEmail({ collection, orderId }) {
     return postToMailService({ collection, orderId });
   }
+  // ---------- Admins verwalten (nur Hauptkonto) ----------
+  async function listAdmins() {
+    const s = await F.getDocs(F.collection(requireDb(), "admins"));
+    return s.docs.map(withId).sort((a, b) => String(a.email).localeCompare(String(b.email)));
+  }
+  // Legt (falls nötig) ein Konto für die neue Person an, ohne dass der
+  // angemeldete Admin abgemeldet wird, und trägt sie in die Admin-Liste ein.
+  // Die Person bekommt eine E-Mail und muss ihre Adresse bestätigen.
+  async function addAdmin({ email, password, name }) {
+    requireDb();
+    email = String(email || "").trim().toLowerCase();
+    if (ADMIN_EMAILS.includes(email)) throw withMessage("Das ist schon das Hauptkonto – es ist immer Admin.");
+    const ref = F.doc(db, "admins", email);
+    try {
+      await F.setDoc(ref, { email, name: name || "", addedAt: F.serverTimestamp(), addedBy: (auth.currentUser.email || "").toLowerCase() });
+    } catch (e) {
+      if (e && e.code === "permission-denied") {
+        throw withMessage("Das ging nicht: Nur das Hauptkonto darf Admins hinzufügen – und die neuen Datenbank-Regeln müssen veröffentlicht sein.", "sf/rules");
+      }
+      throw e;
+    }
+    const cfg = window.SF_FIREBASE_CONFIG || {};
+    const host = window.__SF_EMULATOR ? "http://127.0.0.1:9099/identitytoolkit.googleapis.com" : "https://identitytoolkit.googleapis.com";
+    const call = async (path, body) => {
+      const res = await fetch(`${host}/v1/${path}?key=${encodeURIComponent(cfg.apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const e = new Error((data.error && data.error.message) || "Fehler");
+        e.apiMessage = String((data.error && data.error.message) || "");
+        throw e;
+      }
+      return data;
+    };
+    try {
+      const created = await call("accounts:signUp", { email, password, returnSecureToken: true });
+      if (name) await call("accounts:update", { idToken: created.idToken, displayName: name, returnSecureToken: false }).catch(() => {});
+      const base = window.location.origin + window.location.pathname.replace(/[^/]*$/, "");
+      await call("accounts:sendOobCode", { requestType: "VERIFY_EMAIL", idToken: created.idToken, continueUrl: base + "admin.html" }).catch(() => {});
+      return { existed: false };
+    } catch (e) {
+      if (/EMAIL_EXISTS/.test(e.apiMessage || "")) return { existed: true };
+      await F.deleteDoc(ref).catch(() => {}); // Eintrag wieder entfernen, weil kein Konto entstanden ist
+      if (/WEAK_PASSWORD/.test(e.apiMessage || "")) throw withMessage("Das Passwort ist zu schwach. Bitte mindestens 8 Zeichen.");
+      if (/INVALID_EMAIL/.test(e.apiMessage || "")) throw withMessage("Bitte eine gültige E-Mail-Adresse eingeben.");
+      if (/TOO_MANY/.test(e.apiMessage || "")) throw withMessage("Gerade zu viele Versuche. Bitte in ein paar Minuten nochmal.");
+      throw withMessage("Das Konto konnte nicht angelegt werden. Bitte nochmal versuchen.");
+    }
+  }
+  async function removeAdmin(email) {
+    await F.deleteDoc(F.doc(requireDb(), "admins", String(email).toLowerCase()));
+  }
+
   // ---------- Bestellschluss (im Admin-Bereich einstellbar) ----------
   // settings/shop { orderDeadline: Zeitpunkt oder null }. Danach nimmt der Shop
   // keine Bestellungen mehr an (das prüfen auch die Datenbank-Regeln).
@@ -817,6 +899,9 @@ const SFDB = (function () {
     getAllProductImages,
     placeOrder,
     getShopSettings,
+    listAdmins,
+    addAdmin,
+    removeAdmin,
     setOrderDeadline,
     orderingClosed,
     getMyOrders,

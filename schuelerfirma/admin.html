@@ -59,6 +59,7 @@
             <button class="admin-tab-btn" data-tab="special">Spezialbestellungen</button>
             <button class="admin-tab-btn" data-tab="reviews">Bewertungen</button>
             <button class="admin-tab-btn" data-tab="users">Kund:innen</button>
+            <button class="admin-tab-btn" data-tab="admins">Admins</button>
             <button class="admin-tab-btn" data-tab="settings">Einstellungen</button>
           </div>
 
@@ -281,6 +282,36 @@
           </div>
 
           <!-- Einstellungen -->
+          <div class="admin-panel" id="panel-admins">
+            <div class="card narrow-card-left mb-16">
+              <h3>Wer ist Admin?</h3>
+              <p class="hint">Das Hauptkonto <strong id="main-admin-email"></strong> ist immer Admin.
+                Weitere Admins können alles im Admin-Bereich sehen und ändern.</p>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>E-Mail</th><th>Name</th><th>Hinzugefügt</th><th>Aktion</th></tr></thead>
+                  <tbody id="admins-table-body"></tbody>
+                </table>
+              </div>
+              <div id="admins-message" class="form-message hidden"></div>
+            </div>
+            <div class="card narrow-card-left" id="add-admin-card">
+              <h3>Admin hinzufügen</h3>
+              <p class="hint">Die Person bekommt eine E-Mail und muss ihre Adresse einmal bestätigen (Link anklicken).
+                Danach meldet sie sich hier im Admin-Bereich mit E-Mail und Passwort an.
+                Hat die E-Mail-Adresse schon ein Konto im Shop, bleibt ihr bisheriges Passwort.</p>
+              <form id="add-admin-form" novalidate>
+                <div class="field"><label for="new-admin-name">Name (freiwillig)</label><input type="text" id="new-admin-name" maxlength="40" autocomplete="off"></div>
+                <div class="field"><label for="new-admin-email">E-Mail-Adresse</label><input type="email" id="new-admin-email" maxlength="100" autocomplete="off" required></div>
+                <div class="field"><label for="new-admin-password">Passwort (mind. 8 Zeichen)</label><input type="password" id="new-admin-password" maxlength="128" autocomplete="new-password" required></div>
+                <div class="field"><label for="new-admin-password2">Passwort wiederholen</label><input type="password" id="new-admin-password2" maxlength="128" autocomplete="new-password" required></div>
+                <button type="submit" class="btn btn-primary" id="add-admin-submit">Admin hinzufügen</button>
+              </form>
+              <div id="add-admin-message" class="form-message hidden"></div>
+            </div>
+            <p class="info-box hidden" id="admins-main-only">Nur das Hauptkonto kann Admins hinzufügen oder entfernen.</p>
+          </div>
+
           <div class="admin-panel" id="panel-settings">
             <div class="card narrow-card-left mb-16" id="deadline-card">
               <h3>Bestellschluss</h3>

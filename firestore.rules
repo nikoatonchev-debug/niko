@@ -3,9 +3,9 @@ rules_version = '2';
 // Sicherheitsregeln der Schuelerfirma-Datenbank. Diese Regeln laufen auf den
 // Servern von Google und koennen vom Browser aus nicht umgangen werden.
 //
-// Wer ist "Admin"? Nur wer sich mit einer unten eingetragenen, BESTAETIGTEN
-// E-Mail-Adresse angemeldet hat. Weitere Admins: Adresse in die Liste in
-// isAdmin() eintragen und die Regeln neu veroeffentlichen.
+// Wer ist "Admin"? Das Hauptkonto (in isMainAdmin) und alle, die das
+// Hauptkonto im Admin-Bereich unter "Admins" hinzugefuegt hat - jeweils nur
+// mit BESTAETIGTER E-Mail-Adresse.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -16,8 +16,14 @@ service cloud.firestore {
     function verified() {
       return signedIn() && request.auth.token.email_verified == true;
     }
-    function isAdmin() {
+    // Hauptkonto: immer Admin, nur es darf weitere Admins hinzufügen/entfernen
+    function isMainAdmin() {
       return verified() && request.auth.token.email in ['erdkinderkollektiv@gmail.com'];
+    }
+    // Weitere Admins stehen in der Sammlung "admins" (Dokument-ID = E-Mail in Kleinbuchstaben)
+    function isAdmin() {
+      return isMainAdmin()
+        || (verified() && exists(/databases/$(database)/documents/admins/$(request.auth.token.email)));
     }
     function isOwner(uid) {
       return signedIn() && request.auth.uid == uid;
@@ -60,6 +66,18 @@ service cloud.firestore {
           && order.qtyByProduct.get(productId, 0) > 0
           && newSold == oldSold + order.qtyByProduct[productId];
       }
+    }
+
+    // ---------- Admin-Liste: nur das Hauptkonto ändert sie ----------
+    match /admins/{email} {
+      allow get: if (signedIn() && request.auth.token.email == email) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isMainAdmin()
+        && email == email.lower()
+        && request.resource.data.keys().hasOnly(['email', 'name', 'addedAt', 'addedBy'])
+        && request.resource.data.email == email
+        && optText(request.resource.data.get('name', ''), 40);
+      allow delete: if isMainAdmin();
     }
 
     // ---------- Einstellungen (z. B. Bestellschluss): alle lesen, nur Admin ändert ----------

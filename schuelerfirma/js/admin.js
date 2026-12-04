@@ -1310,7 +1310,7 @@
   }
 
   async function renderAll() {
-    await Promise.all([renderProducts(), renderOrders(), renderSpecial(), renderReviewsAdmin(), renderUsers()]);
+    await Promise.all([renderProducts(), renderOrders(), renderSpecial(), renderReviewsAdmin(), renderUsers(), renderAdmins()]);
     renderStats();
   }
 
@@ -1330,6 +1330,81 @@
   setInterval(() => refreshOrdersQuietly(true), 60000);
 
   // ---------- Einstellungen ----------
+  // ---------- Admins ----------
+  async function renderAdmins() {
+    const me = SFDB.currentUser() || {};
+    const main = (window.SF_ADMIN_EMAILS || [])[0] || "";
+    document.getElementById("main-admin-email").textContent = main;
+    document.getElementById("add-admin-card").classList.toggle("hidden", !me.isMainAdmin);
+    document.getElementById("admins-main-only").classList.toggle("hidden", !!me.isMainAdmin);
+    const el = document.getElementById("admins-table-body");
+    let list = [];
+    try {
+      list = await SFDB.listAdmins();
+    } catch (err) {
+      el.innerHTML = `<tr><td colspan="4" class="table-empty">${esc(err && err.code === "permission-denied" ? "Die Admin-Liste geht erst, wenn die neuen Datenbank-Regeln veröffentlicht sind." : SFDB.errorMessage(err))}</td></tr>`;
+      return;
+    }
+    const rows = [`<tr><td>${esc(main)}</td><td>Hauptkonto</td><td>–</td><td><span class="hint">immer Admin</span></td></tr>`].concat(
+      list.map((a) => `<tr>
+        <td>${esc(a.email)}</td><td>${esc(a.name || "")}</td><td>${a.addedAt ? SF.formatDate(a.addedAt) : ""}</td>
+        <td>${me.isMainAdmin ? `<button class="btn btn-danger btn-small" data-remove-admin="${esc(a.email)}">Entfernen</button>` : ""}</td>
+      </tr>`)
+    );
+    el.innerHTML = rows.join("");
+    el.querySelectorAll("[data-remove-admin]").forEach((btn) =>
+      btn.addEventListener("click", () =>
+        guarded(async () => {
+          const email = btn.getAttribute("data-remove-admin");
+          if (!confirm(`${email} als Admin entfernen?\n\nDas Konto bleibt bestehen (man kann damit weiter im Shop bestellen), aber der Admin-Bereich geht dann nicht mehr.`)) return;
+          await SFDB.removeAdmin(email);
+          SFUI.showMessage(document.getElementById("admins-message"), `${email} ist kein Admin mehr.`, "success");
+          await renderAdmins();
+        })
+      )
+    );
+  }
+  function setupAdmins() {
+    const form = document.getElementById("add-admin-form");
+    const msg = document.getElementById("add-admin-message");
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      guarded(async () => {
+        const name = SF.clampText(document.getElementById("new-admin-name").value, 40);
+        const email = SF.clampText(document.getElementById("new-admin-email").value, 100).toLowerCase();
+        const pw = document.getElementById("new-admin-password").value;
+        const pw2 = document.getElementById("new-admin-password2").value;
+        let error = null;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) error = "Bitte eine gültige E-Mail-Adresse eingeben.";
+        else if (pw.length < 8) error = "Das Passwort muss mindestens 8 Zeichen haben.";
+        else if (pw !== pw2) error = "Die Passwörter stimmen nicht überein.";
+        if (error) {
+          SFUI.showMessage(msg, error, "error");
+          return;
+        }
+        if (!confirm(`${email} als Admin hinzufügen?\n\nDiese Person kann dann alle Bestellungen sehen und ändern.`)) return;
+        const btn = document.getElementById("add-admin-submit");
+        btn.disabled = true;
+        try {
+          const res = await SFDB.addAdmin({ email, password: pw, name });
+          form.reset();
+          SFUI.showMessage(
+            msg,
+            res.existed
+              ? `${email} ist jetzt Admin. Diese Adresse hatte schon ein Konto – die Person meldet sich mit ihrem bisherigen Passwort an (das eingegebene Passwort wurde nicht übernommen).`
+              : `${email} ist jetzt Admin. Die Person bekommt eine E-Mail zum Bestätigen (auch im Spam nachsehen) und kann sich danach hier anmelden.`,
+            "success"
+          );
+          await renderAdmins();
+        } catch (err) {
+          SFUI.showMessage(msg, SFDB.errorMessage(err), "error");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
   // ---------- Bestellschluss ----------
   const TZ = "Europe/Berlin";
   // "2026-12-16" + "23:59" (Uhrzeit in Deutschland) -> echter Zeitpunkt
@@ -1471,6 +1546,7 @@
   }
 
   function setupSettings() {
+    setupAdmins();
     setupDeadline();
     setupExport();
     const msg = document.getElementById("password-message");

@@ -55,9 +55,8 @@ function handleReady(req) {
 
   // 2) Login ist echt (sonst hätte Firestore abgelehnt) – ist es der Admin?
   var claims = decodeJwtPayload(token);
-  var who = String(claims.email || '').toLowerCase();
-  if (claims.email_verified !== true || ADMIN_EMAILS.indexOf(who) < 0) {
-    throw new Error('Nur der Admin darf E-Mails auslösen.');
+  if (!isAdminToken(token, claims)) {
+    throw new Error('Nur ein Admin darf E-Mails auslösen.');
   }
   if (order.status !== 'abholbereit') {
     throw new Error('Die Bestellung ist nicht als abholbereit markiert.');
@@ -101,7 +100,7 @@ function handleInvoice(req) {
   var claims = decodeJwtPayload(token);
   var who = String(claims.email || '').toLowerCase();
   var uid = String(claims.user_id || claims.sub || '');
-  var isAdmin = claims.email_verified === true && ADMIN_EMAILS.indexOf(who) >= 0;
+  var isAdmin = uid !== order.userId && isAdminToken(token, claims);
   if (claims.email_verified !== true || (uid !== order.userId && !isAdmin)) {
     throw new Error('Diese Rechnung gehört zu einem anderen Konto.');
   }
@@ -226,6 +225,18 @@ function buildMail(collection, id, o) {
 }
 
 // ---------- Hilfsfunktionen ----------
+
+// Admin = Hauptkonto oder Eintrag in der Sammlung "admins" (vom Hauptkonto im
+// Admin-Bereich hinzugefügt). Gelesen wird mit dem Login der Person selbst.
+function isAdminToken(token, claims) {
+  if (claims.email_verified !== true) return false;
+  var who = String(claims.email || '').toLowerCase();
+  if (ADMIN_EMAILS.indexOf(who) >= 0) return true;
+  if (!who) return false;
+  var url = FIRESTORE_BASE + '/projects/' + PROJECT_ID + '/databases/(default)/documents/admins/' + encodeURIComponent(who);
+  var res = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+  return res.getResponseCode() === 200;
+}
 
 function readDoc(path, token) {
   var url = FIRESTORE_BASE + '/projects/' + PROJECT_ID + '/databases/(default)/documents/' + path;

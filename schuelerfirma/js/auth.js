@@ -64,6 +64,11 @@ const SFAuth = (function () {
               <div class="field">
                 <label for="auth-reg-email">E-Mail-Adresse</label>
                 <input type="email" id="auth-reg-email" autocomplete="email" maxlength="100" required>
+                <div id="auth-reg-email-hint" class="email-hint hidden" role="status"></div>
+              </div>
+              <div class="field">
+                <label for="auth-reg-email2">E-Mail-Adresse wiederholen</label>
+                <input type="email" id="auth-reg-email2" autocomplete="email" maxlength="100" required>
               </div>
               <div class="field">
                 <label for="auth-reg-password">Passwort <span class="hint">(mindestens ${PASSWORD_MIN} Zeichen)</span></label>
@@ -92,12 +97,23 @@ const SFAuth = (function () {
             <p class="hint">
               Klicke in der E-Mail auf den Bestätigungslink. Danach geht es hier automatisch
               weiter (oder tippe auf „Ich habe bestätigt“). Dein Warenkorb bleibt gespeichert.
-              Keine E-Mail angekommen? Schau bitte auch im Spam-Ordner nach.
             </p>
+            <details class="mail-help">
+              <summary>Keine E-Mail bekommen? Hier sind Tipps</summary>
+              <ul>
+                <li>Schau im <strong>Spam-</strong> bzw. <strong>Werbung-</strong>Ordner nach (bei Gmail auch unter „Soziale Netzwerke“/„Werbung“).</li>
+                <li>Die E-Mail kommt von <strong>noreply@schuelerfirma-siebdruck.firebaseapp.com</strong>. Such im Postfach nach „schuelerfirma“.</li>
+                <li>Manchmal dauert es ein paar Minuten. Danach auf „E-Mail erneut senden“ tippen.</li>
+                <li>Schul- oder Firmen-Adressen blockieren solche E-Mails manchmal. Nimm dann lieber eine private Adresse.</li>
+                <li>Stimmt die Adresse oben nicht? Dann unten auf „Adresse falsch?“ tippen.</li>
+              </ul>
+            </details>
             <div id="auth-verify-message" class="form-message hidden"></div>
             <button type="button" class="btn btn-primary btn-block mt-10" id="auth-verify-check">Ich habe bestätigt</button>
             <button type="button" class="btn btn-outline btn-small mt-10" id="auth-resend-code">E-Mail erneut senden</button>
             <p class="text-center mt-14">
+              <a href="#" id="auth-verify-wrong" class="hint underline">Adresse falsch? Neu eingeben</a>
+              &nbsp;·&nbsp;
               <a href="#" id="auth-verify-cancel" class="hint underline">Später bestätigen</a>
             </p>
           </div>
@@ -137,8 +153,8 @@ const SFAuth = (function () {
     document.getElementById("auth-modal-close").classList.toggle("hidden", name === "verify");
     if (name === "verify") {
       const u = SFDB.currentUser();
-      document.getElementById("auth-verify-info").textContent = u
-        ? "Wir haben eine E-Mail an " + u.email + " geschickt."
+      document.getElementById("auth-verify-info").innerHTML = u
+        ? "Wir haben eine E-Mail an <strong>" + SF.escapeHtml(u.email) + "</strong> geschickt."
         : "";
       startResendTimer();
       startVerifyPoll();
@@ -296,18 +312,47 @@ const SFAuth = (function () {
       }
     });
 
+    // Tippfehler in der E-Mail-Adresse erkennen ("gmial.com" -> "gmail.com")
+    const regEmail = document.getElementById("auth-reg-email");
+    const regHint = document.getElementById("auth-reg-email-hint");
+    let acceptedOddEmail = ""; // Adresse, bei der man trotz Hinweis bleiben will
+    function updateEmailHint() {
+      const sug = SF.emailTypoSuggestion(regEmail.value);
+      if (!sug || regEmail.value.trim().toLowerCase() === acceptedOddEmail) {
+        regHint.classList.add("hidden");
+        regHint.innerHTML = "";
+        return null;
+      }
+      regHint.innerHTML = `Meintest du <strong>${SF.escapeHtml(sug)}</strong>? <button type="button" class="link-btn" id="auth-reg-email-fix">Ja, ändern</button>`;
+      regHint.classList.remove("hidden");
+      document.getElementById("auth-reg-email-fix").addEventListener("click", () => {
+        regEmail.value = sug;
+        const e2 = document.getElementById("auth-reg-email2");
+        if (e2.value && SF.emailTypoSuggestion(e2.value) === sug) e2.value = sug;
+        updateEmailHint();
+        regEmail.focus();
+      });
+      return sug;
+    }
+    // Beim Verlassen des Feldes nur Hinweise ZEIGEN, nie verstecken – sonst rutscht
+    // der Knopf "Registrieren" beim Antippen weg und der Klick geht ins Leere.
+    regEmail.addEventListener("blur", () => { if (regHint.classList.contains("hidden")) updateEmailHint(); });
+    regEmail.addEventListener("input", () => { if (!regHint.classList.contains("hidden")) updateEmailHint(); });
+
     document.getElementById("auth-register-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const msg = msgEl("auth-register-message");
       const btn = document.getElementById("auth-register-submit");
       const username = SF.clampText(document.getElementById("auth-reg-username").value, 30);
       const email = SF.clampText(document.getElementById("auth-reg-email").value, 100);
+      const email2 = SF.clampText(document.getElementById("auth-reg-email2").value, 100);
       const pw = document.getElementById("auth-reg-password").value;
       const pw2 = document.getElementById("auth-reg-password2").value;
 
       let error = null;
       if (username.length < 2) error = "Bitte einen Benutzernamen mit mindestens 2 Zeichen eingeben.";
       else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) error = "Bitte eine gültige E-Mail-Adresse eingeben.";
+      else if (email.toLowerCase() !== email2.toLowerCase()) error = "Die beiden E-Mail-Adressen sind nicht gleich. Bitte prüfe sie noch einmal.";
       else if (pw.length < PASSWORD_MIN) error = `Das Passwort muss mindestens ${PASSWORD_MIN} Zeichen haben.`;
       else if (pw.length > 128) error = "Das Passwort darf höchstens 128 Zeichen haben.";
       else if (pw !== pw2) error = "Die Passwörter stimmen nicht überein.";
@@ -315,10 +360,29 @@ const SFAuth = (function () {
         SFUI.showMessage(msg, error, "error");
         return;
       }
+      // Sieht nach Tippfehler aus? Einmal nachfragen (zweites Tippen auf Registrieren = Adresse stimmt so)
+      const sug = SF.emailTypoSuggestion(email);
+      if (sug && email.toLowerCase() !== acceptedOddEmail) {
+        updateEmailHint();
+        acceptedOddEmail = email.toLowerCase();
+        SFUI.showMessage(msg, `Bitte prüfe deine E-Mail-Adresse – meintest du ${sug}? Wenn deine Adresse genau so stimmt, tippe nochmal auf „Registrieren“.`, "error");
+        regEmail.focus();
+        return;
+      }
+      setBusy(btn, true, "E-Mail-Adresse wird geprüft …", "Registrieren");
+      const domainOk = await SF.checkEmailDomain(email);
+      if (domainOk === "nodomain") {
+        setBusy(btn, false, "", "Registrieren");
+        SFUI.showMessage(msg, `Die Adresse „@${email.split("@")[1]}“ gibt es nicht – an diese E-Mail-Adresse kann keine E-Mail ankommen. Bitte prüfe sie.`, "error");
+        regEmail.focus();
+        return;
+      }
       setBusy(btn, true, "Konto wird angelegt …", "Registrieren");
       try {
         const res = await SFDB.register({ username, email, password: pw });
         document.getElementById("auth-register-form").reset();
+        acceptedOddEmail = "";
+        updateEmailHint();
         if (res && res.mailError) {
           showView("verify");
           SFUI.showMessage(
@@ -367,6 +431,25 @@ const SFAuth = (function () {
         SF.startCooldown("verify-mail");
         SFUI.showMessage(msg, "Wir haben dir die E-Mail noch einmal geschickt.", "success");
         startResendTimer();
+      } catch (err) {
+        SFUI.showMessage(msg, SFDB.errorMessage(err), "error");
+      }
+    });
+
+    document.getElementById("auth-verify-wrong").addEventListener("click", async (e) => {
+      e.preventDefault();
+      const u = SFDB.currentUser();
+      if (!u || u.emailVerified) return;
+      if (!confirm(`Die Adresse ${u.email} ist falsch?\n\nDann löschen wir dieses noch nicht bestätigte Konto und du gibst deine Adresse neu ein.`)) return;
+      const msg = msgEl("auth-verify-message");
+      try {
+        await SFDB.discardUnverifiedAccount();
+        showView("register");
+        document.getElementById("auth-reg-username").value = u.username || "";
+        regEmail.value = u.email;
+        regEmail.focus();
+        regEmail.select();
+        SFUI.showMessage(msgEl("auth-register-message"), "Gib jetzt deine richtige E-Mail-Adresse ein (zweimal) und wähle ein Passwort.", "success");
       } catch (err) {
         SFUI.showMessage(msg, SFDB.errorMessage(err), "error");
       }

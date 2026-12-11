@@ -254,7 +254,76 @@ const SF = (() => {
     }
   }
 
+  // ---------- E-Mail-Adresse prüfen (gegen Tippfehler) ----------
+  const MAIL_DOMAINS = [
+    "gmail.com", "googlemail.com", "gmx.de", "gmx.net", "gmx.at", "gmx.ch", "gmx.com", "web.de",
+    "t-online.de", "outlook.com", "outlook.de", "hotmail.com", "hotmail.de", "live.com", "live.de",
+    "icloud.com", "me.com", "mac.com", "yahoo.com", "yahoo.de", "freenet.de", "arcor.de", "posteo.de",
+    "mail.de", "aol.com", "aol.de", "online.de", "vodafone.de", "kabelmail.de", "proton.me",
+    "protonmail.com", "email.de", "mailbox.org",
+  ];
+  // Häufige Verwechslungen, die nicht nur 1–2 Buchstaben entfernt sind
+  const MAIL_FIXES = { "gmail.de": "gmail.com", "gmail.co": "gmail.com", "googlemail.de": "googlemail.com", "icloud.de": "icloud.com", "outlok.de": "outlook.de" };
+  function editDistance(a, b) {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++)
+      for (let j = 1; j <= b.length; j++)
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+          i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] ? d[i - 2][j - 2] + 1 : Infinity);
+    return d[a.length][b.length];
+  }
+  // "max@gmial.com" -> "max@gmail.com" (oder null, wenn alles gut aussieht)
+  function emailTypoSuggestion(email) {
+    const m = /^([^\s@]+)@([^\s@]+)$/.exec(String(email || "").trim().toLowerCase());
+    if (!m) return null;
+    const [, local, domain] = m;
+    if (MAIL_DOMAINS.includes(domain)) return null;
+    if (MAIL_FIXES[domain]) return local + "@" + MAIL_FIXES[domain];
+    if (domain.length < 5) return null;
+    let best = null;
+    let bestD = 3;
+    MAIL_DOMAINS.forEach((k) => {
+      const dist = editDistance(domain, k);
+      if (dist < bestD) {
+        bestD = dist;
+        best = k;
+      }
+    });
+    return best ? local + "@" + best : null;
+  }
+  // Gibt es die Domain hinter dem @ überhaupt (kann sie E-Mails empfangen)?
+  // "ok" | "nodomain" | "unknown" (Prüfung nicht möglich -> nicht blockieren)
+  async function checkEmailDomain(email) {
+    const domain = String(email || "").split("@")[1];
+    if (!domain) return "unknown";
+    const ask = async (type) => {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 3500);
+      try {
+        const r = await fetch(`https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=${type}`, { signal: ctrl.signal, cache: "no-store" });
+        return r.ok ? await r.json() : null;
+      } finally {
+        clearTimeout(t);
+      }
+    };
+    try {
+      const mx = await ask("MX");
+      if (!mx) return "unknown";
+      if (mx.Status === 3) return "nodomain"; // Domain gibt es nicht
+      if (mx.Status === 0 && (mx.Answer || []).some((a) => a.type === 15)) return "ok";
+      const a = await ask("A"); // ohne MX nimmt man notfalls die normale Adresse
+      if (a && a.Status === 0 && (a.Answer || []).length) return "ok";
+      if (a && (a.Status === 0 || a.Status === 3)) return "nodomain";
+      return "unknown";
+    } catch (e) {
+      return "unknown";
+    }
+  }
+
   return {
+    emailTypoSuggestion,
+    checkEmailDomain,
     escapeHtml,
     formatPrice,
     formatDate,

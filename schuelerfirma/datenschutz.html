@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://dns.google https://securetoken.googleapis.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Datenschutz &ndash; Siebdruck-Schülerfirma</title>
   <link rel="icon" type="image/png" href="images/logo-erdkinderplan.png">
@@ -81,7 +81,10 @@
           Für Bestellungen und Bewertungen brauchst du ein Konto mit Benutzername, E-Mail-Adresse und Passwort.
           Dein Passwort wird von Firebase nur verschlüsselt gespeichert; wir können es nicht lesen. Damit wir sicher
           sind, dass die E-Mail-Adresse dir gehört, schickt Firebase dir im Auftrag der Schülerfirma eine E-Mail mit
-          einem Bestätigungslink (ebenso bei &bdquo;Passwort vergessen&ldquo;). Beim Löschen deines Kontos unter
+          einem Bestätigungslink (ebenso bei &bdquo;Passwort vergessen&ldquo;). Damit keine Bestätigungs-E-Mail an eine
+          vertippte Adresse geht, prüft die Website beim Registrieren, ob es den Teil hinter dem &bdquo;@&ldquo; (z.&nbsp;B.
+          &bdquo;gmail.com&ldquo;) wirklich gibt. Dafür wird nur dieser Teil &ndash; nicht deine ganze Adresse &ndash; an
+          den öffentlichen Namensdienst Google Public DNS (dns.google) geschickt. Beim Löschen deines Kontos unter
           &bdquo;Meine Bestellungen&ldquo; werden dein Login, dein Profil und deine Bewertung gelöscht
           (Art. 6 Abs. 1 lit. b DSGVO).
         </p>

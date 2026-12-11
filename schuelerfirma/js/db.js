@@ -269,6 +269,25 @@ const SFDB = (function () {
     }
   }
 
+  // Konto mit falscher (noch nicht bestätigter) E-Mail-Adresse wegwerfen, damit man sich neu registrieren kann
+  async function discardUnverifiedAccount() {
+    requireDb();
+    const u = auth.currentUser;
+    if (!u || u.emailVerified) throw withMessage("Das geht nur bei einem noch nicht bestätigten Konto.");
+    try {
+      await F.deleteDoc(F.doc(db, "users", u.uid));
+    } catch (e) {
+      /* Profil gab es evtl. nicht */
+    }
+    try {
+      await F.deleteUser(u);
+    } catch (e) {
+      await F.signOut(auth).catch(() => {});
+      if (e && e.code === "auth/requires-recent-login") return; // abgemeldet – neu registrieren geht trotzdem
+      throw e;
+    }
+  }
+
   async function deleteAccount(password) {
     requireDb();
     const u = auth.currentUser;
@@ -888,6 +907,7 @@ const SFDB = (function () {
     applyVerifyCode,
     resetPassword,
     deleteAccount,
+    discardUnverifiedAccount,
     getProducts,
     getActiveProducts,
     addProduct,

@@ -1061,7 +1061,7 @@
         return `
         <tr>
           <td>${SF.formatDate(o.date)}<br><span class="hint">#${esc(String(o.id).slice(-6).toUpperCase())}</span></td>
-          <td>${esc(o.customerName)}${o.klasse ? " (" + esc(o.klasse) + ")" : ""}${o.phone ? "<br><span class='hint'>Tel: " + esc(o.phone) + "</span>" : ""}${o.username ? "<br><span class='hint'>Konto: " + esc(o.username) + "</span>" : ""}</td>
+          <td>${esc(o.customerName)}${o.klasse ? " (" + esc(o.klasse) + ")" : ""}${o.phone ? "<br><span class='hint'>Tel: " + esc(o.phone) + "</span>" : ""}${o.username ? "<br><span class='hint'>Konto: " + esc(o.username) + "</span>" : ""}${o.manual ? "<br><span class='manual-badge'>von Hand eingetragen</span>" + (o.note ? "<br><span class='hint'>Notiz: " + esc(o.note) + "</span>" : "") : ""}</td>
           <td>${items}</td>
           <td>${SF.formatPrice(o.total)}</td>
           <td>${SF.pickupBadgeHtml(o.status)}</td>
@@ -1085,7 +1085,9 @@
           await SFDB.updateOrderStatus(id, status);
           await renderOrders();
           renderStats();
-          if (status === "abholbereit" && o) {
+          if (status === "abholbereit" && o && o.manual) {
+            SFUI.showMessage(document.getElementById("orders-notice"), `Als abholbereit markiert. Diese Bestellung wurde von Hand eingetragen – bitte ${o.customerName} anrufen${o.phone ? " (Tel: " + o.phone + ")" : ""}.`, "success");
+          } else if (status === "abholbereit" && o) {
             await notifyReady("orders-notice", { collection: "orders", orderId: o.id });
           }
         })
@@ -1330,6 +1332,105 @@
   setInterval(() => refreshOrdersQuietly(true), 60000);
 
   // ---------- Einstellungen ----------
+  // ---------- Bestellung von Hand eintragen ----------
+  async function manualProducts() {
+    if (!products.length) products = await SFDB.getProducts().catch(() => []);
+    return products.filter((p) => p.active !== false);
+  }
+  async function addManualRow() {
+    const list = await manualProducts();
+    const wrap = document.getElementById("manual-items");
+    const row = document.createElement("div");
+    row.className = "manual-row";
+    row.innerHTML = `
+      <div class="field"><label>Produkt</label><select data-m="product">${list.map((p) => `<option value="${esc(p.id)}">${esc(p.name.replace(/\s*[–-]\s*Montessori-Schule Dietramszell\s*$/i, ""))} (${SF.formatPrice(p.price)})</option>`).join("")}</select></div>
+      <div class="field"><label>Farbe</label><select data-m="color"></select></div>
+      <div class="field"><label>Größe</label><select data-m="size"></select></div>
+      <div class="field"><label>Anzahl</label><input type="number" data-m="qty" min="1" max="50" value="1" inputmode="numeric"></div>
+      <button type="button" class="btn btn-outline btn-small manual-remove" aria-label="Artikel entfernen">✕</button>`;
+    wrap.appendChild(row);
+    const fill = () => {
+      const p = list.find((x) => x.id === row.querySelector('[data-m="product"]').value);
+      const colors = p ? SF.productColors(p) : [];
+      const colorSel = row.querySelector('[data-m="color"]');
+      colorSel.innerHTML = colors.length
+        ? colors.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}${logoColor(p.id, c.name) ? " (Logo " + logoColor(p.id, c.name) + ")" : ""}</option>`).join("")
+        : `<option value="">–</option>`;
+      colorSel.disabled = !colors.length;
+      row.querySelector('[data-m="size"]').innerHTML = ((p && p.sizes) || []).map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+      updateManualTotal();
+    };
+    row.querySelector('[data-m="product"]').addEventListener("change", fill);
+    row.querySelector('[data-m="qty"]').addEventListener("input", updateManualTotal);
+    row.querySelector(".manual-remove").addEventListener("click", () => {
+      if (wrap.children.length > 1) row.remove();
+      updateManualTotal();
+    });
+    fill();
+  }
+  function readManualItems() {
+    return [...document.querySelectorAll("#manual-items .manual-row")].map((row) => ({
+      productId: row.querySelector('[data-m="product"]').value,
+      color: row.querySelector('[data-m="color"]').value,
+      size: row.querySelector('[data-m="size"]').value,
+      qty: Math.max(0, Math.min(50, parseInt(row.querySelector('[data-m="qty"]').value, 10) || 0)),
+    }));
+  }
+  function updateManualTotal() {
+    const sum = readManualItems().reduce((n, i) => {
+      const p = products.find((x) => x.id === i.productId);
+      return n + (p ? p.price * i.qty : 0);
+    }, 0);
+    document.getElementById("manual-total").textContent = SF.formatPrice(sum);
+  }
+  function setupManualOrder() {
+    const form = document.getElementById("manual-form");
+    const msg = document.getElementById("manual-message");
+    document.getElementById("manual-add-item").addEventListener("click", () => addManualRow());
+    document.querySelector('[data-tab="manual"]').addEventListener("click", () => {
+      if (!document.querySelector("#manual-items .manual-row")) addManualRow();
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      guarded(async () => {
+        const customerName = SF.clampText(document.getElementById("manual-name").value, 60);
+        const klasse = SF.clampText(document.getElementById("manual-klasse").value, 20);
+        const phone = SF.clampText(document.getElementById("manual-phone").value, 25);
+        const note = SF.clampText(document.getElementById("manual-note").value, 300);
+        const items = readManualItems();
+        let error = null;
+        if (customerName.length < 2) error = "Bitte den Namen eintragen.";
+        else if (!klasse) error = "Bitte die Klasse eintragen (oder z. B. „Eltern“).";
+        else if (!/^[0-9 +()/-]{6,25}$/.test(phone)) error = "Bitte eine gültige Telefonnummer eintragen.";
+        else if (!items.length || items.some((i) => !i.productId || !i.size || i.qty < 1)) error = "Bitte bei jedem Artikel Produkt, Größe und Anzahl auswählen.";
+        if (error) {
+          SFUI.showMessage(msg, error, "error");
+          return;
+        }
+        const lines = items.map((i) => {
+          const p = products.find((x) => x.id === i.productId);
+          return `${i.qty}x ${p ? p.name : "?"} (${i.size}${i.color ? ", " + i.color : ""})`;
+        });
+        if (!confirm(`Bestellung für ${customerName} speichern?\n\n${lines.join("\n")}\n\nSumme: ${document.getElementById("manual-total").textContent}`)) return;
+        const btn = document.getElementById("manual-submit");
+        btn.disabled = true;
+        try {
+          const order = await SFDB.placeOrder({ customerName, klasse, phone, items, invoiceByEmail: false, manual: true, note });
+          form.reset();
+          document.getElementById("manual-items").innerHTML = "";
+          await addManualRow();
+          SFUI.showMessage(msg, `Gespeichert: Bestellung #${String(order.id).slice(-6).toUpperCase()} für ${customerName} (${SF.formatPrice(order.total)}). Sie steht jetzt unter „Bestellungen“.`, "success");
+          await renderOrders();
+          renderStats();
+        } catch (err) {
+          SFUI.showMessage(msg, SFDB.errorMessage(err), "error");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
   // ---------- Admins ----------
   async function renderAdmins() {
     const me = SFDB.currentUser() || {};
@@ -1515,7 +1616,7 @@
             (o.items || []).forEach((i) =>
               rows.push([
                 SF.formatDate(o.date), "#" + String(o.id).slice(-6).toUpperCase(), SFInvoice.number(o),
-                o.customerName, o.klasse, o.phone, o.username, STATUS[o.status] || o.status,
+                o.customerName, o.klasse, o.phone, o.manual ? "von Hand eingetragen" : o.username, STATUS[o.status] || o.status,
                 i.name, i.color, logoColor(i.productId, i.color), i.size, Number(i.qty) || 0,
                 euro(i.price), euro((Number(i.price) || 0) * (Number(i.qty) || 0)), euro(o.total),
               ])
@@ -1546,6 +1647,7 @@
   }
 
   function setupSettings() {
+    setupManualOrder();
     setupAdmins();
     setupDeadline();
     setupExport();

@@ -488,11 +488,13 @@ const SFDB = (function () {
   // Legt die Bestellung an und erhöht in derselben Transaktion den Zähler
   // "sold" der Produkte. Preise und Namen kommen frisch aus der Datenbank,
   // und es wird nie mehr verkauft als vorrätig ist.
-  async function placeOrder({ customerName, klasse, phone, items, invoiceByEmail }) {
+  // manual = vom Admin für jemanden ohne Konto eingetragen (z. B. per E-Mail bestellt).
+  // Solche Bestellungen gelten auch nach dem Bestellschluss und gehören keinem Konto.
+  async function placeOrder({ customerName, klasse, phone, items, invoiceByEmail, manual, note }) {
     requireDb();
     const u = auth.currentUser;
     if (!u) throw withMessage("Bitte melde dich zuerst an.");
-    if (await orderingClosed()) {
+    if (!manual && (await orderingClosed())) {
       throw withMessage("Der Bestellschluss ist vorbei – im Moment kann man leider nicht mehr bestellen.", "sf/closed");
     }
     const qtyByProduct = {};
@@ -515,6 +517,9 @@ const SFDB = (function () {
         result = await runOrderTransaction();
         break;
       } catch (e) {
+        if (e && e.code === "permission-denied" && manual) {
+          throw withMessage("Speichern ging nicht: Bitte die neuen Datenbank-Regeln veröffentlichen (siehe Anleitung).", "sf/rules");
+        }
         if (e && e.code === "permission-denied") {
           // Gerade eben Bestellschluss geworden? Dann die richtige Meldung zeigen
           getShopSettings(true);
@@ -589,8 +594,9 @@ const SFDB = (function () {
         });
         total = Math.round(total * 100) / 100;
         tx.set(orderRef, {
-          userId: u.uid,
-          username: u.displayName || "",
+          userId: manual ? "manuell" : u.uid,
+          username: manual ? "" : u.displayName || "",
+          ...(manual ? { manual: true, note: String(note || "").slice(0, 300), enteredBy: (u.email || "").toLowerCase() } : {}),
           customerName,
           klasse,
           phone,

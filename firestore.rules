@@ -110,12 +110,34 @@ service cloud.firestore {
 
     // ---------- Bestellungen: Kund:in sieht nur die eigenen, Admin alle ----------
     match /orders/{orderId} {
-      allow create: if verified() && validOrder() && orderingOpen();
+      allow create: if (verified() && validOrder() && orderingOpen())
+        || (isAdmin() && validManualOrder());
       allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && request.resource.data.status in ['offen', 'abholbereit', 'abgeholt'];
       allow delete: if isAdmin();
+
+      // Vom Admin von Hand eingetragen (Kund:in ohne Konto) – auch nach dem Bestellschluss
+      function validManualOrder() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['userId', 'username', 'customerName', 'klasse', 'phone', 'items', 'total', 'qtyByProduct', 'date', 'status', 'invoiceByEmail', 'invoiceNo', 'manual', 'note', 'enteredBy'])
+          && d.keys().hasAll(['userId', 'customerName', 'klasse', 'phone', 'items', 'total', 'qtyByProduct', 'date', 'status', 'manual', 'enteredBy'])
+          && d.userId == 'manuell'
+          && d.manual == true
+          && d.enteredBy == request.auth.token.email
+          && d.status == 'offen'
+          && d.date == request.time
+          && optText(d.get('note', ''), 300)
+          && d.get('invoiceByEmail', false) == false
+          && (!('invoiceNo' in d) || invoiceNoTaken(orderId, d.invoiceNo))
+          && text(d.customerName, 60)
+          && text(d.klasse, 20)
+          && phoneOk(d.phone)
+          && d.items is list && d.items.size() >= 1 && d.items.size() <= 20
+          && d.total is number && d.total > 0 && d.total <= 2000
+          && d.qtyByProduct is map && d.qtyByProduct.size() >= 1 && d.qtyByProduct.size() <= 8;
+      }
 
       function validOrder() {
         let d = request.resource.data;

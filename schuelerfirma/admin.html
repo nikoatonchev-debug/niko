@@ -55,6 +55,7 @@
           <div class="admin-tabs">
             <button class="admin-tab-btn active" data-tab="products">Produkte</button>
             <button class="admin-tab-btn" data-tab="orders">Bestellungen</button>
+            <button class="admin-tab-btn" data-tab="manual">Bestellung eintragen</button>
             <button class="admin-tab-btn" data-tab="invoices">Rechnungen</button>
             <button class="admin-tab-btn" data-tab="special">Spezialbestellungen</button>
             <button class="admin-tab-btn" data-tab="reviews">Bewertungen</button>
@@ -138,6 +139,28 @@
                 </thead>
                 <tbody id="orders-table-body"></tbody>
               </table>
+            </div>
+          </div>
+
+          <!-- Bestellung von Hand eintragen -->
+          <div class="admin-panel" id="panel-manual">
+            <div class="card narrow-card-left">
+              <h3>Bestellung von Hand eintragen</h3>
+              <p class="hint">Für Leute, die sich nicht anmelden können (z.&nbsp;B. per E-Mail oder persönlich bestellt).
+                Die Bestellung taucht danach ganz normal unter „Bestellungen“, beim Geld und in der Einkaufsliste auf.
+                Das geht auch nach dem Bestellschluss. Eine „Abholbereit“-E-Mail gibt es dafür nicht – bitte anrufen.</p>
+              <form id="manual-form" novalidate>
+                <div class="field"><label for="manual-name">Name</label><input type="text" id="manual-name" maxlength="60" autocomplete="off" required></div>
+                <div class="field"><label for="manual-klasse">Klasse</label><input type="text" id="manual-klasse" maxlength="20" autocomplete="off" required></div>
+                <div class="field"><label for="manual-phone">Telefon</label><input type="tel" id="manual-phone" maxlength="25" autocomplete="off" required></div>
+                <h4 class="mt-14">Artikel</h4>
+                <div id="manual-items"></div>
+                <button type="button" class="btn btn-outline btn-small" id="manual-add-item">+ weiteren Artikel</button>
+                <p class="manual-total">Summe: <strong id="manual-total">0,00 €</strong></p>
+                <div class="field"><label for="manual-note">Notiz (freiwillig, z.&nbsp;B. „per E-Mail bestellt“)</label><input type="text" id="manual-note" maxlength="300" autocomplete="off"></div>
+                <button type="submit" class="btn btn-primary" id="manual-submit">Bestellung speichern</button>
+              </form>
+              <div id="manual-message" class="form-message hidden"></div>
             </div>
           </div>
 

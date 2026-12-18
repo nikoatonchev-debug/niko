@@ -1067,6 +1067,7 @@
           <td>${SF.pickupBadgeHtml(o.status)}</td>
           <td class="actions-cell">
             ${pickupButtons(o.status, id, "offen")}
+            <button class="btn btn-outline btn-small" data-edit-order="${id}">Bearbeiten</button>
             <a class="btn btn-outline btn-small" href="rechnung.html?id=${encodeURIComponent(o.id)}&admin=1">Rechnung</a>
             <button class="btn btn-danger btn-small" data-delete-order="${id}" aria-label="Bestellung #${esc(String(o.id).slice(-6).toUpperCase())} löschen">Löschen</button>
           </td>
@@ -1090,6 +1091,14 @@
           } else if (status === "abholbereit" && o) {
             await notifyReady("orders-notice", { collection: "orders", orderId: o.id });
           }
+        })
+      )
+    );
+    el.querySelectorAll("[data-edit-order]").forEach((btn) =>
+      btn.addEventListener("click", () =>
+        guarded(async () => {
+          const o = orders.find((x) => x.id === btn.getAttribute("data-edit-order"));
+          if (o) await openOrderEditor(o, btn.closest("tr"));
         })
       )
     );
@@ -1323,6 +1332,7 @@
     const dash = document.getElementById("admin-dashboard");
     if (!dash || dash.classList.contains("hidden") || document.visibilityState !== "visible") return;
     if (!force && Date.now() - lastOrdersRefresh < 5000) return;
+    if (document.getElementById("order-edit-row")) return; // gerade wird eine Bestellung bearbeitet
     lastOrdersRefresh = Date.now();
     await renderOrders();
     renderStats();
@@ -1337,9 +1347,12 @@
     if (!products.length) products = await SFDB.getProducts().catch(() => []);
     return products.filter((p) => p.active !== false);
   }
-  async function addManualRow() {
+  async function addManualRow(wrap = document.getElementById("manual-items"), preset = null, onChange = updateManualTotal) {
     const list = await manualProducts();
-    const wrap = document.getElementById("manual-items");
+    if (preset && !list.some((p) => p.id === preset.productId)) {
+      const gone = products.find((p) => p.id === preset.productId);
+      if (gone) list.push(gone); // Produkt ist inzwischen versteckt, soll aber auswählbar bleiben
+    }
     const row = document.createElement("div");
     row.className = "manual-row";
     row.innerHTML = `
@@ -1361,27 +1374,98 @@
       updateManualTotal();
     };
     row.querySelector('[data-m="product"]').addEventListener("change", fill);
-    row.querySelector('[data-m="qty"]').addEventListener("input", updateManualTotal);
+    row.querySelector('[data-m="qty"]').addEventListener("input", onChange);
     row.querySelector(".manual-remove").addEventListener("click", () => {
       if (wrap.children.length > 1) row.remove();
-      updateManualTotal();
+      onChange();
     });
+    if (preset) row.querySelector('[data-m="product"]').value = preset.productId;
     fill();
+    if (preset) {
+      if (preset.color) row.querySelector('[data-m="color"]').value = preset.color;
+      row.querySelector('[data-m="size"]').value = preset.size;
+      row.querySelector('[data-m="qty"]').value = preset.qty;
+      onChange();
+    }
   }
-  function readManualItems() {
-    return [...document.querySelectorAll("#manual-items .manual-row")].map((row) => ({
+  function readManualItems(wrap = document.getElementById("manual-items")) {
+    return [...wrap.querySelectorAll(".manual-row")].map((row) => ({
       productId: row.querySelector('[data-m="product"]').value,
       color: row.querySelector('[data-m="color"]').value,
       size: row.querySelector('[data-m="size"]').value,
       qty: Math.max(0, Math.min(50, parseInt(row.querySelector('[data-m="qty"]').value, 10) || 0)),
     }));
   }
-  function updateManualTotal() {
-    const sum = readManualItems().reduce((n, i) => {
+  function itemsSum(items) {
+    return items.reduce((n, i) => {
       const p = products.find((x) => x.id === i.productId);
       return n + (p ? p.price * i.qty : 0);
     }, 0);
-    document.getElementById("manual-total").textContent = SF.formatPrice(sum);
+  }
+  function updateManualTotal() {
+    document.getElementById("manual-total").textContent = SF.formatPrice(itemsSum(readManualItems()));
+  }
+
+  // ---------- Bestellung bearbeiten (z. B. andere Farbe/Größe gewünscht) ----------
+  async function openOrderEditor(o, tr) {
+    const old = document.getElementById("order-edit-row");
+    if (old) old.remove();
+    const er = document.createElement("tr");
+    er.id = "order-edit-row";
+    er.innerHTML = `<td colspan="6"><div class="order-edit">
+      <h3>Bestellung #${esc(String(o.id).slice(-6).toUpperCase())} bearbeiten</h3>
+      <div class="order-edit-fields">
+        <div class="field"><label for="edit-name">Name</label><input type="text" id="edit-name" maxlength="60" value="${esc(o.customerName || "")}"></div>
+        <div class="field"><label for="edit-klasse">Klasse</label><input type="text" id="edit-klasse" maxlength="20" value="${esc(o.klasse || "")}"></div>
+        <div class="field"><label for="edit-phone">Telefon</label><input type="tel" id="edit-phone" maxlength="25" value="${esc(o.phone || "")}"></div>
+      </div>
+      <div id="edit-items"></div>
+      <button type="button" class="btn btn-outline btn-small" id="edit-add-item">+ weiteren Artikel</button>
+      <p class="manual-total">Neue Summe: <strong id="edit-total"></strong> <span class="hint">(vorher ${SF.formatPrice(o.total)})</span></p>
+      <button type="button" class="btn btn-primary" id="edit-save">Änderungen speichern</button>
+      <button type="button" class="btn btn-outline" id="edit-cancel">Abbrechen</button>
+      <div id="edit-message" class="form-message hidden"></div>
+    </div></td>`;
+    tr.insertAdjacentElement("afterend", er);
+    const wrap = document.getElementById("edit-items");
+    const upd = () => (document.getElementById("edit-total").textContent = SF.formatPrice(itemsSum(readManualItems(wrap))));
+    for (const i of o.items || []) await addManualRow(wrap, { productId: i.productId, color: i.color || "", size: i.size, qty: Number(i.qty) || 1 }, upd);
+    if (!wrap.children.length) await addManualRow(wrap, null, upd);
+    upd();
+    document.getElementById("edit-add-item").addEventListener("click", () => addManualRow(wrap, null, upd));
+    document.getElementById("edit-cancel").addEventListener("click", () => er.remove());
+    document.getElementById("edit-save").addEventListener("click", () =>
+      guarded(async () => {
+        const msg = document.getElementById("edit-message");
+        const customerName = SF.clampText(document.getElementById("edit-name").value, 60);
+        const klasse = SF.clampText(document.getElementById("edit-klasse").value, 20);
+        const phone = SF.clampText(document.getElementById("edit-phone").value, 25);
+        const items = readManualItems(wrap);
+        let error = null;
+        if (customerName.length < 2) error = "Bitte den Namen eintragen.";
+        else if (!klasse) error = "Bitte die Klasse eintragen.";
+        else if (!/^[0-9 +()/-]{6,25}$/.test(phone)) error = "Bitte eine gültige Telefonnummer eintragen.";
+        else if (!items.length || items.some((i) => !i.productId || !i.size || i.qty < 1)) error = "Bitte bei jedem Artikel Produkt, Größe und Anzahl auswählen.";
+        if (error) {
+          SFUI.showMessage(msg, error, "error");
+          return;
+        }
+        const lines = items.map((i) => {
+          const p = products.find((x) => x.id === i.productId);
+          return `${i.qty}x ${p ? p.name : "?"} (${i.size}${i.color ? ", " + i.color : ""})`;
+        });
+        if (!confirm(`Bestellung #${String(o.id).slice(-6).toUpperCase()} von ${o.customerName} so ändern?\n\n${lines.join("\n")}\n\nNeue Summe: ${document.getElementById("edit-total").textContent}` + (o.status === "abgeholt" ? "\n\nAchtung: Diese Bestellung ist schon abgeholt." : ""))) return;
+        try {
+          await SFDB.updateOrder(o.id, { customerName, klasse, phone, items });
+          er.remove();
+          await renderOrders();
+          renderStats();
+          SFUI.showMessage(document.getElementById("orders-notice"), `Bestellung #${String(o.id).slice(-6).toUpperCase()} wurde geändert. Die Rechnung zeigt jetzt automatisch die neuen Artikel.`, "success");
+        } catch (err) {
+          SFUI.showMessage(msg, SFDB.errorMessage(err), "error");
+        }
+      })
+    );
   }
   function setupManualOrder() {
     const form = document.getElementById("manual-form");

@@ -637,6 +637,73 @@ const SFDB = (function () {
   async function updateOrderStatus(id, status) {
     await F.updateDoc(F.doc(requireDb(), "orders", id), { status });
   }
+  // Admin ändert eine Bestellung (Artikel, Name, Klasse, Telefon). Der Verkaufs-
+  // zähler der Produkte wird dabei passend mitgeändert; Rechnungsnummer, Datum,
+  // Status und Kunde/Konto bleiben gleich.
+  async function updateOrder(orderId, { customerName, klasse, phone, items }) {
+    requireDb();
+    const u = auth.currentUser;
+    if (!u) throw withMessage("Bitte melde dich zuerst an.");
+    try {
+      await F.runTransaction(db, async (tx) => {
+        const ref = F.doc(db, "orders", orderId);
+        const os = await tx.get(ref);
+        if (!os.exists()) throw withMessage("Diese Bestellung gibt es nicht mehr.", "sf/gone");
+        const oldQty = os.data().qtyByProduct || {};
+        const newQty = {};
+        items.forEach((i) => (newQty[i.productId] = (newQty[i.productId] || 0) + i.qty));
+        const ids = [...new Set([...Object.keys(oldQty), ...Object.keys(newQty)])];
+        if (Object.keys(newQty).length > MAX_CART_PRODUCTS) throw withMessage(`Höchstens ${MAX_CART_PRODUCTS} verschiedene Produkte.`);
+        const prods = {};
+        for (const id of ids) {
+          const ps = await tx.get(F.doc(db, "products", id));
+          if (ps.exists()) prods[id] = productFrom(ps);
+        }
+        let total = 0;
+        const cleanItems = items.map((i) => {
+          const p = prods[i.productId];
+          if (!p) throw withMessage("Ein ausgewähltes Produkt gibt es nicht mehr.", "sf/gone");
+          if (!p.sizes.includes(i.size)) throw withMessage(`Die Größe „${i.size}“ gibt es bei „${p.name}“ nicht.`, "sf/gone");
+          let color = "";
+          if (SF.productColors(p).length) {
+            const c = SF.findColor(p, i.color);
+            if (!c) throw withMessage(`Bitte bei „${p.name}“ eine gültige Farbe wählen.`, "sf/gone");
+            color = c.name;
+          }
+          total += p.price * i.qty;
+          const line = { productId: i.productId, name: p.name, size: i.size, qty: i.qty, price: p.price };
+          if (color) line.color = color;
+          return line;
+        });
+        ids.forEach((id) => {
+          const p = prods[id];
+          if (!p) return;
+          const delta = (newQty[id] || 0) - (oldQty[id] || 0);
+          const remaining = SF.getProductRemaining(p);
+          if (delta > 0 && remaining !== null && remaining < delta) {
+            throw withMessage(`Von „${p.name}“ gibt es nur noch ${remaining} Stück.`, "sf/soldout");
+          }
+          if (delta !== 0) tx.update(F.doc(db, "products", id), { sold: Math.max(0, p.sold + delta) });
+        });
+        tx.update(ref, {
+          customerName,
+          klasse,
+          phone,
+          items: cleanItems,
+          total: Math.round(total * 100) / 100,
+          qtyByProduct: newQty,
+          editedAt: F.serverTimestamp(),
+          editedBy: (u.email || "").toLowerCase(),
+        });
+      });
+    } catch (e) {
+      if (e && e.code === "permission-denied") {
+        throw withMessage("Speichern ging nicht: Bitte die neuen Datenbank-Regeln veröffentlichen (siehe Anleitung).", "sf/rules");
+      }
+      throw e;
+    }
+  }
+
   async function deleteOrder(id) {
     await F.deleteDoc(F.doc(requireDb(), "orders", id));
   }
@@ -935,6 +1002,7 @@ const SFDB = (function () {
     getAllOrders,
     updateOrderStatus,
     deleteOrder,
+    updateOrder,
     addSpecialOrder,
     getMySpecialOrders,
     getAllSpecialOrders,

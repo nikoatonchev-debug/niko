@@ -113,10 +113,25 @@ service cloud.firestore {
       allow create: if (verified() && validOrder() && orderingOpen())
         || (isAdmin() && validManualOrder());
       allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
-      allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-        && request.resource.data.status in ['offen', 'abholbereit', 'abgeholt'];
+      allow update: if isAdmin() && (
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status in ['offen', 'abholbereit', 'abgeholt'])
+        || validOrderEdit());
       allow delete: if isAdmin();
+
+      // Admin ändert Artikel/Name/Klasse/Telefon (z. B. andere Größe gewünscht)
+      function validOrderEdit() {
+        let d = request.resource.data;
+        return d.diff(resource.data).affectedKeys().hasOnly(['customerName', 'klasse', 'phone', 'items', 'total', 'qtyByProduct', 'editedAt', 'editedBy'])
+          && d.editedAt == request.time
+          && d.editedBy == request.auth.token.email
+          && text(d.customerName, 60)
+          && text(d.klasse, 20)
+          && phoneOk(d.phone)
+          && d.items is list && d.items.size() >= 1 && d.items.size() <= 20
+          && d.total is number && d.total > 0 && d.total <= 2000
+          && d.qtyByProduct is map && d.qtyByProduct.size() >= 1 && d.qtyByProduct.size() <= 8;
+      }
 
       // Vom Admin von Hand eingetragen (Kund:in ohne Konto) – auch nach dem Bestellschluss
       function validManualOrder() {

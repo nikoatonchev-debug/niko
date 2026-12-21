@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Würfel-Schüttel-Test mit Claude</title>
+<meta name="claude:search" content="Würfel-Schüttel-Test mit Claude: Das Mikrofon hört die Aufschläge eines geschüttelten Würfels im Becher, eine Physik-Simulation mit vielen virtuellen Würfeln tippt die Augenzahl. Claude liest auf einem Kamerafoto, welche Zahl vor und nach dem Wurf oben liegt. Eine Trefferbilanz zeigt ehrlich, ob die App besser als Raten ist.">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ece5d8,#12100c);--panel:light-dark(#fbf7ef,#1c1914);--ink:light-dark(#1b1813,#f1eadf);
+--mute:light-dark(#6b6255,#a89e8e);--line:light-dark(#d9cfbe,#353028);--btn:light-dark(#fffdf9,#26221b);
+--red:light-dark(#c8232c,#ff5d63);--teal:light-dark(#0f7d68,#3fcaa6);--violet:light-dark(#5a41c8,#a796ff);--orange:light-dark(#d06a12,#ff9d4a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left))}
+h1,h2,h3,.disp{font-family:"Space Grotesk",Inter,system-ui,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,4.4vw,46px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:clamp(24px,3vw,32px);font-weight:700;margin:0 0 10px}
+h3{font-size:17px;font-weight:700;margin:0 0 10px}
+p{margin:0 0 10px}
+.top{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:18px 0 14px}
+.ver{color:var(--mute);font-size:15px}
+.pill{margin-left:auto;padding:7px 14px;border-radius:999px;border:2px solid currentColor;font:700 15px/1 "Space Grotesk",sans-serif;color:var(--mute)}
+.pill[data-s=ready]{color:var(--teal)}.pill[data-s=shaking]{color:var(--orange)}.pill[data-s=settling]{color:var(--violet)}.pill[data-s=result]{color:var(--red)}
+.clock{font:700 20px "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums;min-width:4.5em;text-align:right}
+button,select,input{font:600 15px/1.2 Inter,system-ui,sans-serif;color:var(--ink)}
+button{background:var(--btn);border:1.5px solid var(--line);border-radius:10px;min-height:44px;padding:10px 14px;cursor:pointer}
+button:hover{border-color:var(--mute)}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,canvas:focus-visible{outline:3px solid var(--violet);outline-offset:2px}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.note{color:var(--mute);font-size:14px}
+.auto{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:7px;font-size:14px}
+.auto li{display:flex;gap:8px;align-items:baseline}.auto li b{flex:none}
+.auto li i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--line);align-self:flex-start;margin-top:6px}
+.auto li.ok i{background:var(--teal)}.auto li.warn i{background:var(--orange)}
+.auto li span{color:var(--mute);flex:1;min-width:0}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.ph{display:flex;align-items:center;gap:8px;padding:10px 14px;font:700 15px "Space Grotesk",sans-serif;border-bottom:1px solid var(--line)}
+.ph small{margin-left:auto;color:var(--mute);font:400 13px Inter,system-ui,sans-serif;text-align:right}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.cam{position:relative;background:#0d0c0a;aspect-ratio:4/5;max-height:78vh;flex:1}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%}
+.cam video{object-fit:cover}
+.start{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:10px;padding:22px;background:radial-gradient(120% 90% at 30% 20%,#2c261d,#0d0c0a);color:#f1eadf}
+.start .disp{font-size:clamp(22px,2.6vw,30px);font-weight:700;max-width:18em;margin-bottom:6px}
+.start button{min-width:min(100%,270px);text-align:left}
+.start .note{color:#b9ae9c;max-width:30em}
+.err{color:#ffb3b5;font-weight:600;max-width:32em}
+.hint{position:absolute;left:10px;right:10px;bottom:10px;background:rgba(13,12,10,.78);color:#f1eadf;border-radius:10px;padding:8px 12px;font-size:14px}
+.hint:empty{display:none}
+.dtl{display:flex;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;padding:10px 14px 0;color:var(--mute);font-size:14px}
+.dtl b{color:var(--ink)}
+.dist{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:8px 12px 6px}
+.dc{display:grid;justify-items:center;gap:3px;padding:6px 2px 8px;border-radius:10px;font:700 17px "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+.dc .die{width:26px;height:26px}
+.dc i{display:block;height:5px;border-radius:3px;background:var(--line);width:80%;overflow:hidden}
+.dc i b{display:block;height:100%;background:var(--orange)}
+.dc.mx{background:color-mix(in srgb,var(--orange) 16%,transparent)}
+.meta{display:flex;flex-wrap:wrap;gap:4px 14px;padding:0 14px 6px;color:var(--mute);font-size:13px}
+.meta b{color:var(--ink);font-variant-numeric:tabular-nums}
+.simbox{flex:1;position:relative;min-height:300px}
+#sim{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.tl{margin-top:12px}
+#tl{width:100%;height:150px;display:block}
+.tlf{display:flex;flex-wrap:wrap;gap:4px 16px;padding:6px 14px 10px;font-size:13px;color:var(--mute);border-top:1px solid var(--line)}
+.tlf b{color:var(--ink);font-variant-numeric:tabular-nums}
+.band{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.4vw,24px)}
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.faces{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.fb{padding:4px;min-width:50px;min-height:50px;display:grid;place-items:center}
+.fb[aria-pressed=true]{border-color:var(--red);box-shadow:inset 0 0 0 2px var(--red)}
+.fb.sug{border-color:var(--violet);box-shadow:inset 0 0 0 2px var(--violet)}
+.die{width:34px;height:34px;display:block}
+.die rect{fill:#fffcf5;stroke:#cdbfaa;stroke-width:1}
+.die circle{fill:#c8232c}
+.die.xl{width:min(150px,30vw);height:min(150px,30vw);filter:drop-shadow(0 10px 18px rgba(0,0,0,.18))}
+.die.sm{width:22px;height:22px}
+.res{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:24px}
+.pred{display:flex;gap:18px;align-items:flex-start}
+.pred>div:first-child{flex:none}
+.pred .kick{color:var(--mute);font-size:14px;margin-bottom:6px}
+.pred .pp{font-size:18px}
+.pred .pp b{font:700 30px "Space Grotesk",sans-serif;color:var(--red)}
+.big{font:700 44px/1 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums;margin-bottom:8px}
+#hist{list-style:none;margin:12px 0;padding:0;font-size:14px}
+#hist li{display:grid;grid-template-columns:4.6em 26px minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
+#hist .ok{color:var(--teal)}#hist .no{color:var(--mute)}
+details.band summary{cursor:pointer;font:700 17px "Space Grotesk",sans-serif;min-height:28px}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:14px;align-items:end}
+.sgrid label{display:grid;gap:6px;font-size:14px;color:var(--mute)}
+.sgrid input,.sgrid select{background:var(--btn);border:1.5px solid var(--line);border-radius:10px;min-height:44px;padding:8px 10px;font-size:16px;width:100%}
+.sgrid input[type=range]{padding:0;accent-color:var(--red)}
+.how{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px}
+.steps{margin:0;padding-left:1.3em}.steps li{margin-bottom:10px;max-width:62ch}
+.how p{max-width:62ch}
+.auto li.busy i{background:var(--violet)}
+.badge{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:10px;max-width:calc(100% - 20px);background:rgba(13,12,10,.8);color:#f1eadf;border-radius:12px;padding:6px 12px 6px 6px;font:700 17px/1.2 "Space Grotesk",Inter,system-ui,sans-serif}
+.badge img{width:72px;height:54px;object-fit:cover;border-radius:8px;flex:none;background:#26221b}
+.tier{display:grid;gap:6px;font-size:14px;color:var(--mute);margin:0 0 10px}
+.tier select{background:var(--btn);border:1.5px solid var(--line);border-radius:10px;min-height:44px;padding:8px 10px;font-size:16px;width:100%}
+@media(max-width:900px){.ctl,.res,.how{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.stage{grid-template-columns:minmax(0,1fr)}.simbox{min-height:340px}.dc{font-size:15px}.dc .die{width:22px;height:22px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <h1>Würfel-Schüttel-Test</h1>
+  <span class="ver">mit Claude · Ton, Foto, Physik</span>
+  <span class="pill" id="pill" data-s="off" aria-live="polite">Aus</span>
+  <span class="clock" id="clock">0,00 s</span>
+</header>
+
+<section class="stage">
+  <div class="pane">
+    <div class="ph"><span class="dot" style="background:var(--teal)"></span>Echt<small id="camInfo">Kamera aus</small></div>
+    <div class="cam" id="cam">
+      <video id="vid" playsinline muted autoplay aria-label="Kamerabild"></video>
+      <div class="badge" id="badge" hidden aria-live="polite"><img id="snapImg" alt="Foto, das Claude gelesen hat"><span id="badgeTxt"></span></div>
+      <div class="start" id="startBox">
+        <p class="disp">Würfel hinlegen, Becher drüber, schütteln. Welche Zahl oben liegt, liest Claude auf einem Foto.</p>
+        <button id="bLive" class="pri">Starten</button>
+        <button id="bDemo">Demo-Wurf ohne Kamera</button>
+        <p class="note">Nutzt Kamera und Mikrofon. Der Ton bleibt in deinem Browser. Nur wenn du auf „lesen“ tippst, geht ein Foto an Claude.</p>
+        <p class="note">In der Claude-App auf dem Handy gehen Kamera und Mikrofon meist nicht. Dann den Chat am Computer oder auf claude.ai im Browser öffnen.</p>
+        <p class="err" id="err" hidden></p>
+      </div>
+      <div class="hint" id="hint"></div>
+    </div>
+  </div>
+  <div class="pane">
+    <div class="ph"><span class="dot" style="background:var(--orange)"></span>3D-Simulation<small id="simInfo">128 Würfel · 480 Schritte/s</small></div>
+    <div class="dtl"><span id="distTitle">Jetzt oben</span><span id="distNote"></span></div>
+    <div class="dist" id="dist"></div>
+    <div class="meta" id="meta"></div>
+    <div class="simbox"><canvas id="sim" tabindex="0" aria-label="3D-Ansicht des Bechers mit den simulierten Würfeln. Ziehen dreht die Ansicht."></canvas></div>
+  </div>
+</section>
+
+<section class="pane tl">
+  <canvas id="tl" aria-label="Zeitleiste der letzten 6 Sekunden: Mikrofon, erkannte Treffer, Kontakte in der Simulation"></canvas>
+  <div class="tlf" id="tlf"></div>
+</section>
+
+<section class="band ctl">
+  <div>
+    <h3>1 · Was liegt oben, bevor du schüttelst?</h3>
+    <p class="note" style="margin-bottom:10px">Würfel offen ins Bild legen, dann tippen. Claude zählt die Augen auf dem Foto.</p>
+    <div class="row" style="margin-bottom:10px"><button id="bReadStart" class="pri">Startzahl lesen</button><button id="bPickStart">Foto wählen</button></div>
+    <p class="note" id="startMsg" style="margin-bottom:10px"></p>
+    <div class="faces" id="startFaces"></div>
+  </div>
+  <div>
+    <h3>Claude liest mit</h3>
+    <ul class="auto" id="autoList"></ul>
+    <label class="tier">Lesen<select id="sQ"><option value="0">schnell (spart dein Claude-Limit)</option><option value="1">genau (braucht mehr, dauert länger)</option></select></label>
+    <p class="note">Jedes Lesen schickt ein kleines Foto an Claude und zählt zu deinem Claude-Limit. Das Ergebnis eines Wurfs ist die Startzahl für den nächsten, solange der Würfel liegen bleibt. Pro Wurf reicht also ein Foto.</p>
+  </div>
+  <div>
+    <h3>2 · Schütteln</h3>
+    <p class="note">Becher über den Würfel und schütteln. Die App hört die Aufschläge und startet von selbst. Wird es still, rollen die simulierten Würfel aus und die App tippt.</p>
+    <div class="row"><button id="bGo">Wurf starten</button><button id="bStop">Jetzt auswerten</button><button id="bReset">Zurücksetzen</button></div>
+  </div>
+</section>
+
+<section class="band res">
+  <div class="pred" id="pred" aria-live="polite"></div>
+  <div>
+    <h3>3 · Was lag wirklich oben?</h3>
+    <p class="note" style="margin-bottom:10px">Becher hochheben, dann tippen. Claude liest das Ergebnis auf dem Foto und trägt es ein.</p>
+    <div class="row" style="margin-bottom:10px"><button id="bReadEnd" class="pri">Ergebnis lesen</button><button id="bPickEnd">Foto wählen</button><button id="bSkip">Überspringen</button></div>
+    <div class="faces" id="truthFaces"></div>
+    <p class="note" id="truthMsg" style="margin-top:10px"></p>
+  </div>
+  <div>
+    <h3>Trefferbilanz</h3>
+    <div class="big" id="scoreBig">0 von 0</div>
+    <p id="scoreTxt" class="note"></p>
+    <ol id="hist"></ol>
+    <div class="row"><button id="bUndo">Letzten löschen</button><button id="bCopy">Als Text kopieren</button><button id="bClear">Alles löschen</button></div>
+  </div>
+</section>
+
+<details class="band" id="setBox">
+  <summary>Einstellungen</summary>
+  <div class="sgrid">
+    <label>Becher innen, Durchmesser in cm<input id="sD" type="number" min="3" max="20" step="0.5" inputmode="decimal"></label>
+    <label>Becher innen, Höhe in cm<input id="sH" type="number" min="3" max="20" step="0.5" inputmode="decimal"></label>
+    <label>Würfel-Kante in cm<input id="sS" type="number" min="0.8" max="3" step="0.1" inputmode="decimal"></label>
+    <label>Mikrofon, Grundwert (regelt sich selbst nach): <output id="oSens"></output><input id="sSens" type="range" min="1" max="10" step="1"></label>
+    <label>Unterlage<select id="sTrip"><option value="1.2">glatt (Glas, Kunststoff)</option><option value="2">Holz, Tisch</option><option value="3">Teppich, Tuch</option></select></label>
+    <label>Simulierte Würfel<select id="sN"><option value="0">automatisch</option><option value="64">64</option><option value="128">128</option><option value="256">256</option></select></label>
+    <button id="bFlip">Kamera wechseln</button>
+  </div>
+</details>
+
+<section class="band how">
+  <div>
+    <h2>So rechnet die App</h2>
+    <ol class="steps">
+      <li><b>Lesen.</b> Tippst du auf „Startzahl lesen“ oder „Ergebnis lesen“, macht die App ein Foto und schickt es an Claude, auf deinem eigenen Claude-Konto. Claude zählt die Augen der oberen Fläche und antwortet nur mit der Zahl und wie sicher es ist. Ist es unsicher, trägt die App nichts ein und du tippst selbst.</li>
+      <li><b>Hören.</b> Das Mikrofon läuft ohne Rauschunterdrückung. Alle 5 ms misst die App die Energie der hohen Töne. Ein kurzer, steiler Anstieg zählt als Aufschlag des Würfels. Klackt es einzeln, ohne dass ein Wurf daraus wird, hört das Mikrofon von selbst unempfindlicher hin. Startest du den Wurf von Hand und es klackt kaum, wird es empfindlicher.</li>
+      <li><b>Schütteln nachbauen.</b> Wie kräftig du schüttelst, schätzt die App aus dem Ton. Hört das Mikrofon mehr Aufschläge, als die simulierten Würfel machen, schütteln die simulierten Becher stärker, bis beide zusammenpassen.</li>
+      <li><b>Simulieren.</b> 64 bis 256 Würfel, je nachdem, was das Gerät schafft, rollen gleichzeitig in einem virtuellen Becher: starre Körper, 480 Rechenschritte pro Sekunde, Stöße mit Rücksprung und Reibung an Boden, Wand und Becherboden. Jeder startet ein bisschen anders, weil niemand die echten Werte millimetergenau kennt.</li>
+      <li><b>Abgleichen.</b> Klappert ein simulierter Würfel zur selben Zeit wie der echte, gewinnt er an Gewicht. Schlecht passende fliegen raus, gute werden kopiert. Das nennt man Partikelfilter.</li>
+      <li><b>Tippen.</b> Wird es still, rollen alle Würfel aus. Der gewichtete Anteil pro Augenzahl ist die Vorhersage.</li>
+    </ol>
+  </div>
+  <div>
+    <h2>Warum fast immer rund 17 % herauskommen</h2>
+    <p>Ein geschüttelter Würfel ist chaotisch: Ein Zehntelmillimeter oder eine Millisekunde Unterschied, und er landet auf einer anderen Seite. Mikrofon und Kamera messen viel gröber. Deshalb verteilen sich die simulierten Würfel fast gleichmäßig, und „20 % für die 4“ heißt: kaum besser als Raten.</p>
+    <p>Ob die App trotzdem etwas kann, zeigt nur die Trefferbilanz. Bei 60 Würfen trifft reines Raten im Schnitt 10-mal. Erst ab 16 Treffern wäre das auffällig (unter 5 % Zufallswahrscheinlichkeit). Ein einzelnes „Match“ beweist nichts, das passiert bei jedem sechsten Wurf von selbst.</p>
+      <p class="note">Vereinfacht: Der Becher ist ein Zylinder, seine Bewegung kommt nur aus dem Ton, die Verzögerung des Mikrofons ist nicht vermessen. Claude sieht nur die Fotos, nicht den Wurf: Es liest Start und Ergebnis, den Tipp macht allein die Simulation. Claude kann sich verzählen, am besten schräg von oben filmen, mit Licht. Von Hand bleiben die Einstellungen: Zentimeter kann eine einzelne Kamera ohne Maßstab nicht messen (die App nimmt einen normalen 16-mm-Würfel an), und wie leicht der Würfel an der Wand kippt, hängt von der Unterlage ab.</p>
+  </div>
+</section>
+</div>
+<input type="file" id="fileIn" accept="image/jpeg,image/png,image/webp" hidden>
+<noscript><p style="padding:16px">Diese Seite braucht JavaScript.</p></noscript>
+
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const clamp=(x,a,b)=>x<a?a:x>b?b:x;
+const fmt=(x,d=0)=>Number(x).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct=(x,d=0)=>fmt(x*100,d)+' %';
+function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R=rng((Math.random()*4294967296)>>>0);
+function gauss(){let u=0;while(!u)u=R();return Math.sqrt(-2*Math.log(u))*Math.cos(6.283185307179586*R())}
+const TAU=6.283185307179586;
+
+/* ---------- Einstellungen und Bilanz (nur in diesem Browser) ---------- */
+const DEF={D:7.5,H:7,S:1.6,sens:6,N:128,Nauto:true,start:2,trip:2,g:0};
+const cfg=Object.assign({},DEF);
+try{const s=JSON.parse(localStorage.getItem('wst.cfg.v1')||'{}');for(const k in DEF)if(typeof s[k]==='number'&&isFinite(s[k]))cfg[k]=s[k]}catch(e){}
+function saveCfg(){try{localStorage.setItem('wst.cfg.v1',JSON.stringify(cfg))}catch(e){}}
+let log=[];
+try{const l=JSON.parse(localStorage.getItem('wst.log.v1')||'[]');if(Array.isArray(l))log=l.filter(o=>o&&o.pred>=1&&o.pred<=6&&o.actual>=1&&o.actual<=6&&typeof o.pp==='number'&&typeof o.pa==='number')}catch(e){}
+function saveLog(){try{localStorage.setItem('wst.log.v1',JSON.stringify(log))}catch(e){}}
+
+/* ---------- Würfelbilder ---------- */
+const PIPS={1:[[0,0]],2:[[-1,-1],[1,1]],3:[[-1,-1],[0,0],[1,1]],4:[[-1,-1],[1,-1],[-1,1],[1,1]],5:[[-1,-1],[1,-1],[0,0],[-1,1],[1,1]],6:[[-1,-1],[1,-1],[-1,0],[1,0],[-1,1],[1,1]]};
+const dieSVG=(n,c='')=>`<svg class="die ${c}" viewBox="-12 -12 24 24" role="img" aria-label="${n} Augen"><rect x="-11" y="-11" width="22" height="22" rx="5"/>${PIPS[n].map(([x,y])=>`<circle cx="${x*6}" cy="${y*6}" r="2.4"/>`).join('')}</svg>`;
+function faceButtons(el,fn){el.innerHTML=[1,2,3,4,5,6].map(n=>`<button class="fb" data-n="${n}" aria-pressed="false" aria-label="${n}">${dieSVG(n)}</button>`).join('');el.addEventListener('click',e=>{const b=e.target.closest('button[data-n]');if(b&&!b.disabled)fn(+b.dataset.n)})}
+
+/* ---------- Farben für Canvas ---------- */
+const C={};const probe=document.createElement('span');probe.style.display='none';document.body.append(probe);
+function readColors(){for(const k of['ink','mute','line','red','teal','violet','orange','panel']){probe.style.color=`var(--${k})`;C[k]=getComputedStyle(probe).color}}
+const al=(c,a)=>{const m=String(c).match(/[\d.]+/g);return m&&m.length>=3?`rgba(${m[0]},${m[1]},${m[2]},${a})`:c};
+readColors();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',readColors);
+new MutationObserver(readColors).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+function fit(cv){const r=cv.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}return[r.width,r.height,d]}
+
+/* ---------- Physik: starrer Würfel im Becher ---------- */
+const G=9.81,DT=1/480,LAG=0.1,CAMLAT=0.08;
+const VB=[];for(const x of[-1,1])for(const y of[-1,1])for(const z of[-1,1])VB.push([x,y,z]);
+let geo;
+function setGeo(){const s=cfg.S/100;geo={R:cfg.D/200,Hc:cfg.H/100,h:s/2,s,invI:6/(s*s)}}
+function faceMap(top){const bot=7-top,rest=[1,2,3,4,5,6].filter(v=>v!==top&&v!==bot),a=rest[0],b=rest.find(v=>v!==a&&v!==7-a);return[a,7-a,top,bot,b,7-b]}
+const qAxis=(x,y,z,g)=>{const s=Math.sin(g/2);return[Math.cos(g/2),x*s,y*s,z*s]};
+function qMat(q,M){const w=q[0],x=q[1],y=q[2],z=q[3];M[0]=1-2*(y*y+z*z);M[1]=2*(x*y-w*z);M[2]=2*(x*z+w*y);M[3]=2*(x*y+w*z);M[4]=1-2*(x*x+z*z);M[5]=2*(y*z-w*x);M[6]=2*(x*z-w*y);M[7]=2*(y*z+w*x);M[8]=1-2*(x*x+y*y);return M}
+const M1=new Float64Array(9),M2=new Float64Array(9);
+function mkP(){return{p:[0,0,0],v:[0,0,0],q:[1,0,0,0],w:[0,0,0],c:[0,0],n:[0,0],f:4,ph:0,ecc:1,th:0,amp:1,lw:0,wt:0,ct:[],hist:[],nC:0,nM:0,lastC:-9,rest:0,sleep:true}}
+function cloneP(a){return{p:a.p.slice(),v:a.v.slice(),q:a.q.slice(),w:a.w.slice(),c:a.c.slice(),n:a.n.slice(),f:a.f,ph:a.ph,ecc:a.ecc,th:a.th,amp:a.amp,lw:0,wt:0,ct:a.ct.map(o=>({t:o.t,m:o.m})),hist:a.hist.slice(),nC:a.nC,nM:a.nM,lastC:a.lastC,rest:a.rest,sleep:a.sleep}}
+let P=[],fmap=faceMap(2),disp=0;
+function resetEnsemble(top){
+  setGeo();fmap=faceMap(top);P=[];
+  const lim=Math.max(0,geo.R-geo.s)*0.35;
+  for(let i=0;i<cfg.N;i++){const d=mkP();
+    d.p=[(R()*2-1)*lim,geo.h,(R()*2-1)*lim];d.q=qAxis(0,1,0,R()*TAU);
+    d.f=3+3*R();d.ph=R()*TAU;d.ecc=0.2+0.8*R();d.th=R()*TAU;d.amp=0.8+0.4*R();d.wt=1/cfg.N;P.push(d)}
+  disp=0;trail.length=0;
+}
+function topFace(d){qMat(d.q,M1);const c=[M1[3],-M1[3],M1[4],-M1[4],M1[5],-M1[5]];let k=0;for(let i=1;i<6;i++)if(c[i]>c[k])k=i;return fmap[k]}
+const AJ=new Float64Array(24),AT=new Float64Array(72),TV=new Float64Array(24),ROUGH=10;
+function hit(d,sl,rx,ry,rz,nx,ny,nz,depth,svx,svz,mu,it,t){
+  const p=d.p,v=d.v,w=d.w,invI=geo.invI;
+  if(it===0&&depth>1e-4){const c=(depth-1e-4)*0.5;p[0]+=nx*c;p[1]+=ny*c;p[2]+=nz*c}
+  const vx=v[0]+w[1]*rz-w[2]*ry-svx,vy=v[1]+w[2]*rx-w[0]*rz,vz=v[2]+w[0]*ry-w[1]*rx-svz;
+  const vn=vx*nx+vy*ny+vz*nz;
+  if(it===0){
+    TV[sl]=vn<-0.3?-0.35*vn:0;
+    if(vn<-0.3){const k=-ROUGH*vn;w[0]+=gauss()*k;w[1]+=gauss()*k;w[2]+=gauss()*k;
+      if(sl>=16){const m=-vn*0.375/geo.h*cfg.trip*(0.5+R());w[0]+=nz*m;w[2]-=nx*m}}
+    if(vn<-0.15&&t-d.lastC>0.015){d.lastC=t;d.ct.push({t,m:false});d.hist.push(t);if(d.hist.length>80)d.hist.shift();d.nC++}
+  }
+  const ax=ry*nz-rz*ny,ay=rz*nx-rx*nz,az=rx*ny-ry*nx;
+  const j0=AJ[sl];let j1=j0+(TV[sl]-vn)/(1+(ax*ax+ay*ay+az*az)*invI);if(j1<0)j1=0;const dj=j1-j0;AJ[sl]=j1;
+  let jx=dj*nx,jy=dj*ny,jz=dj*nz;
+  const tx=vx-vn*nx,ty=vy-vn*ny,tz=vz-vn*nz,vt=Math.sqrt(tx*tx+ty*ty+tz*tz);
+  if(vt>1e-7){
+    const ux=tx/vt,uy=ty/vt,uz=tz/vt,bx=ry*uz-rz*uy,by=rz*ux-rx*uz,bz=rx*uy-ry*ux,m=-vt/(1+(bx*bx+by*by+bz*bz)*invI),o=sl*3;
+    let qx=AT[o]+m*ux,qy=AT[o+1]+m*uy,qz=AT[o+2]+m*uz;const L=Math.sqrt(qx*qx+qy*qy+qz*qz),lim=mu*j1;
+    if(L>lim){const f=L>0?lim/L:0;qx*=f;qy*=f;qz*=f}
+    jx+=qx-AT[o];jy+=qy-AT[o+1];jz+=qz-AT[o+2];AT[o]=qx;AT[o+1]=qy;AT[o+2]=qz;
+  }
+  v[0]+=jx;v[1]+=jy;v[2]+=jz;
+  w[0]+=(ry*jz-rz*jy)*invI;w[1]+=(rz*jx-rx*jz)*invI;w[2]+=(rx*jy-ry*jx)*invI;
+}
+const drive={track:false,env:0,vx:0,vz:0,cx:0,cz:0};let gainA=1;
+function stepP(d,t){
+  let vx=0,vz=0;
+  if(drive.track){
+    const a=DT/0.15,sd=(0.01+0.25*Math.hypot(drive.vx,drive.vz))*Math.sqrt(2*a);
+    d.n[0]+=-d.n[0]*a+sd*gauss();d.n[1]+=-d.n[1]*a+sd*gauss();
+    vx=drive.vx+d.n[0]+3*(drive.cx-d.c[0]);vz=drive.vz+d.n[1]+3*(drive.cz-d.c[1]);
+  }
+  const e=drive.env*gainA;
+  if(e>0.02){const om=TAU*d.f,A=0.5*geo.R*d.amp*e,g=om*t+d.ph,ux=-Math.sin(g)*A*om,uz=Math.cos(g)*d.ecc*A*om,ct=Math.cos(d.th),st=Math.sin(d.th);
+    vx+=ux*ct-uz*st;vz+=ux*st+uz*ct;if(!drive.track){vx-=1.5*d.c[0];vz-=1.5*d.c[1]}}
+  d.c[0]+=vx*DT;d.c[1]+=vz*DT;
+  const cs=Math.sqrt(vx*vx+vz*vz);
+  if(d.sleep){if(cs>0.05){d.sleep=false;d.rest=0}else return}
+  const p=d.p,v=d.v,w=d.w,Rc=geo.R,Hc=geo.Hc,h=geo.h;
+  v[1]-=G*DT;
+  qMat(d.q,M1);
+  let fl=0;AJ.fill(0);AT.fill(0);
+  const its=v[0]*v[0]+v[1]*v[1]+v[2]*v[2]<0.04&&w[0]*w[0]+w[1]*w[1]+w[2]*w[2]<25?8:4;
+  for(let it=0;it<its;it++){
+    for(let kk=0;kk<8;kk++){const k=it&1?7-kk:kk;
+      const b=VB[k],bx=b[0]*h,by=b[1]*h,bz=b[2]*h;
+      const rx=M1[0]*bx+M1[1]*by+M1[2]*bz,ry=M1[3]*bx+M1[4]*by+M1[5]*bz,rz=M1[6]*bx+M1[7]*by+M1[8]*bz;
+      const py=p[1]+ry;
+      if(py<0){hit(d,k,rx,ry,rz,0,1,0,-py,0,0,0.5,it,t);if(it===0)fl++}
+      else if(py>Hc)hit(d,8+k,rx,ry,rz,0,-1,0,py-Hc,vx,vz,0.3,it,t);
+      const dx=p[0]+rx-d.c[0],dz=p[2]+rz-d.c[1],dd=Math.sqrt(dx*dx+dz*dz);
+      if(dd>Rc)hit(d,16+k,rx,ry,rz,-dx/dd,0,-dz/dd,dd-Rc,vx,vz,0.3,it,t);
+    }
+  }
+  p[0]+=v[0]*DT;p[1]+=v[1]*DT;p[2]+=v[2]*DT;
+  const q=d.q,hh=0.5*DT,w0=w[0],w1=w[1],w2=w[2],qw=q[0],qx=q[1],qy=q[2],qz=q[3];
+  q[0]=qw+hh*(-w0*qx-w1*qy-w2*qz);q[1]=qx+hh*(w0*qw+w1*qz-w2*qy);q[2]=qy+hh*(w1*qw+w2*qx-w0*qz);q[3]=qz+hh*(w2*qw+w0*qy-w1*qx);
+  const nq=1/Math.sqrt(q[0]*q[0]+q[1]*q[1]+q[2]*q[2]+q[3]*q[3]);q[0]*=nq;q[1]*=nq;q[2]*=nq;q[3]*=nq;
+  const ad=fl?0.996:0.9995;w[0]*=ad;w[1]*=ad;w[2]*=ad;
+  if(fl){v[0]*=0.999;v[2]*=0.999}
+  const sv=v[0]*v[0]+v[1]*v[1]+v[2]*v[2],sw=w[0]*w[0]+w[1]*w[1]+w[2]*w[2];
+  if(fl>=3&&sv<4e-4&&sw<1&&cs<0.05){d.rest+=DT;if(d.rest>0.3){d.sleep=true;v[0]=v[1]=v[2]=0;w[0]=w[1]=w[2]=0}}else d.rest=0;
+}
+
+/* ---------- Mikrofon: Treffer und Schüttel-Stärke ---------- */
+let actx=null,tap=null,sr=48000,hopN=240,hopDur=0.005,aT0=0,hopK=0,audioKnown=0,micOn=false,demoOn=false;
+const RING=4096,ENV=new Float32Array(RING),LVL=new Float32Array(RING);
+let nf=0,nfInit=false,envV=0,d1=-200,d2=-200,d3=-200,d4=-200,tPrev=0,lastHit=-9,prevS=0,acc=0,accN=0;
+const hits=[];
+const WORKLET=`class Tap extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(1024);this.n=0;this.f=0}
+process(inp){const ch=inp[0];if(ch&&ch.length){const a=ch[0],m=ch.length;if(this.n===0)this.f=currentFrame;for(let i=0;i<a.length;i++){let s=a[i];if(m>1)s=(s+ch[1][i])*0.5;this.b[this.n++]=s;if(this.n===1024){this.port.postMessage({f:this.f,d:this.b.slice(0)});this.n=0;this.f=currentFrame+i+1}}}return true}}
+registerProcessor('wst-tap',Tap);`;
+async function ensureAudio(){
+  if(actx){if(actx.state!=='running')await actx.resume();return}
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)throw new Error('kein Web Audio');
+  actx=new AC({latencyHint:'interactive'});
+  sr=actx.sampleRate;hopN=Math.round(sr*0.005);hopDur=hopN/sr;
+  const sink=actx.createGain();sink.gain.value=0;sink.connect(actx.destination);
+  try{
+    const url=URL.createObjectURL(new Blob([WORKLET],{type:'application/javascript'}));
+    await actx.audioWorklet.addModule(url);
+    tap=new AudioWorkletNode(actx,'wst-tap',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
+    tap.port.onmessage=e=>feed(e.data.d,e.data.f/sr);
+  }catch(err){
+    tap=actx.createScriptProcessor(1024,1,1);let n0=-1;
+    tap.onaudioprocess=e=>{const a=e.inputBuffer.getChannelData(0);if(n0<0)n0=Math.round(actx.currentTime*sr);feed(new Float32Array(a),n0/sr);n0+=a.length};
+  }
+  tap.connect(sink);
+  if(actx.state!=='running')await actx.resume();
+}
+function feed(a,t0){
+  for(let i=0;i<a.length;i++){const x=a[i],dx=x-prevS;prevS=x;acc+=dx*dx;
+    if(++accN>=hopN){hop(acc/hopN,t0+(i-hopN*0.5)/sr);acc=0;accN=0}}
+}
+const warm=[];
+function hop(e,t){
+  const db=10*Math.log10(e+1e-14);
+  if(!nfInit){aT0=t;hopK=0;nfInit=true}
+  if(warm.length<40){if(e>1e-12)warm.push(db);if(warm.length===40){const w=warm.slice().sort((a,b)=>a-b);nf=w[12]}else nf=db}
+  else if(e>1e-12)nf+=(db<nf?0.05:(hopK<600?0.004:0.0004))*(db-nf);
+  const thr=nf+(26-2*cfg.sens)+thrAdj;
+  if(warm.length>=40&&d1>thr&&d1>=db&&d1>d2&&d1-Math.min(d2,d3,d4)>4&&tPrev-lastHit>0.025){lastHit=tPrev;onHit(tPrev,d1-nf)}
+  d4=d3;d3=d2;d2=d1;d1=db;tPrev=t;
+  const lv=warm.length<40?0:clamp((db-nf-4)/30,0,1);
+  envV=Math.max(lv,envV*0.98);
+  const k=hopK%RING;ENV[k]=envV;LVL[k]=warm.length<40?0:clamp((db-nf)/40,0,1);hopK++;audioKnown=t;
+}
+function envAt(t){if(!hopK)return 0;let k=Math.round((t-aT0)/hopDur);if(k>=hopK)k=hopK-1;if(k<0||hopK-k>=RING)return 0;return ENV[k%RING]}
+function onHit(t,s){
+  hits.push({t,s});if(hits.length>800)hits.splice(0,hits.length-800);
+  if(st==='shaking'||st==='settling'){if(t>=throwT-0.06)pend.push(t)}
+  else if(st==='ready'){let n=0,first=t;for(let i=hits.length-1;i>=0&&hits[i].t>t-0.5;i--){n++;first=hits[i].t}if(n>=4&&envV>0.3)beginThrow(first-0.05);else if(envV<0.3)idleHit(t)}
+}
+function shakeBuffer(){
+  const L=Math.round(sr*4.6),b=actx.createBuffer(1,L,sr),a=b.getChannelData(0),r=rng((Math.random()*1e9)>>>0);
+  for(let i=0;i<L;i++)a[i]=(r()*2-1)*0.002;
+  for(const[s,e]of[[0.5,1.9],[2.2,3.4]]){let t=s+0.02;while(t<e){const amp=0.15+0.5*r(),f=2500+3000*r(),i0=Math.round(t*sr),n=Math.round(0.02*sr);for(let k=0;k<n&&i0+k<L;k++){const tt=k/sr;a[i0+k]+=amp*((r()*2-1)*Math.exp(-tt/0.0025)+0.6*Math.sin(TAU*f*tt)*Math.exp(-tt/0.006))}t+=0.022+0.05*r()}}
+  return b;
+}
+
+/* ---------- Kamera: nur Livebild und Fotos für Claude, keine Rahmen ---------- */
+const vid=$('vid');
+let camOn=false,camStream=null,micStream=null,facing='environment',wakeLock=null;
+function snap(){
+  if(!camOn||vid.readyState<2||!vid.videoWidth)return Promise.resolve(null);
+  const vw=vid.videoWidth,vh=vid.videoHeight,k=Math.min(1,768/Math.max(vw,vh)),c=document.createElement('canvas');
+  c.width=Math.round(vw*k);c.height=Math.round(vh*k);c.getContext('2d').drawImage(vid,0,0,c.width,c.height);
+  return new Promise(r=>c.toBlob(b=>r(b),'image/jpeg',0.8));
+}
+
+/* ---------- Claude: liest die Augenzahl auf einem Foto (nur auf Tippen) ---------- */
+const ASK=`The photo shows a table seen by a webcam. On it lies one ordinary six-sided die with pips; a cup may stand next to it.
+Question: which number is on the TOP face of the die, the face pointing up to the ceiling? Count only the pips of that face. If the camera looks from the side, side faces are visible too: ignore them. Opposite faces add up to 7. If several dice are visible, use the one nearest the centre.
+If no die is visible, or a cup covers it, use "visible": false and "top": null.
+Reply with only this JSON:
+{"top_face":"pip pattern of the top face, max 8 words","top":4,"visible":true,"confidence":"high","hint":"short tip for the player in German, max 10 words"}
+"top" is an integer from 1 to 6 or null. "confidence" is "high", "medium" or "low".`;
+let sample=null,cl='wait',busy=null,lastRead=null,snapURL=null,pickKind='start';
+(async()=>{
+  const c=window.claude;
+  if(!c||typeof c.use!=='function'){cl='off';return}
+  try{const s=await c.use('sample');if(!s){cl='off';return}
+    sample=s;const lim=await s.limits().catch(()=>null);
+    if(lim&&lim.images){cl='ok';const t=lim.images.mediaTypes;if(Array.isArray(t)&&t.length)$('fileIn').accept=t.join(',')}else cl='noimg';
+  }catch(e){cl='off'}
+  renderTruth();
+})();
+const clNote=()=>cl==='wait'?'Claude verbindet sich noch. Kurz warten oder die Zahl selbst antippen.':cl==='noimg'?'Diese Ansicht kann keine Fotos an Claude schicken. Tipp die Zahl selbst an.':cl==='denied'?'Claude darf hier nicht mitlesen. Tipp die Zahl selbst an.':'Claude ist in dieser Ansicht nicht da. Öffne die Seite im Claude-Chat oder tipp die Zahl selbst an.';
+function errMsg(e){const c=e&&e.code;
+  if(c==='cancelled')return'Abgebrochen.';
+  if(c==='not_granted'||c==='sampling_disabled'||c==='not_declared'||c==='capability_disabled'||c==='capability_removed'){cl='denied';return clNote()}
+  if(c==='images_unavailable'){cl='noimg';return clNote()}
+  if(c==='rate_limited')return e.reason==='usage_limit'?'Dein Claude-Limit ist gerade erreicht. Tipp die Zahl selbst an oder versuch es später.':'Gerade zu viele Anfragen. Kurz warten, dann nochmal tippen.';
+  if(c==='session_expired')return'Bitte bei Claude neu anmelden, dann nochmal tippen.';
+  if(c==='image_rejected')return'Claude hat das Foto nicht angenommen. Bitte ein anderes Foto.';
+  if(c==='refused')return'Claude wollte dieses Foto nicht auswerten. Tipp die Zahl selbst an.';
+  if(c==='invalid_json'||c==='empty_completion')return'Claudes Antwort war unklar. Nochmal tippen oder die Zahl selbst antippen.';
+  return'Verbindung zu Claude gestört. Nochmal tippen oder die Zahl selbst antippen.';}
+const msgEl=k=>$(k==='start'?'startMsg':'truthMsg');
+function badge(blob,txt){if(blob){if(snapURL)URL.revokeObjectURL(snapURL);snapURL=URL.createObjectURL(blob);$('snapImg').src=snapURL}$('badgeTxt').textContent=txt;$('badge').hidden=!snapURL}
+async function askClaude(kind,blob){
+  if(busy){if(busy.kind===kind)busy.ctl.abort();return}
+  if(kind==='start'&&st!=='ready'&&st!=='off'){hint(st==='result'?'Erst unten eintragen, was oben liegt.':'Während des Wurfs liegt der Würfel unter dem Becher.');return}
+  if(kind==='end'&&!(st==='result'&&res&&!res.recorded&&!res.demo))return;
+  if(cl!=='ok'){msgEl(kind).textContent=clNote();return}
+  if(!blob)blob=await snap();
+  if(!blob){msgEl(kind).textContent='Kein Kamerabild. Starte oben die Kamera oder wähle ein Foto.';return}
+  const ctl=new AbortController();busy={kind,ctl,t0:performance.now()};
+  badge(blob,'Claude schaut …');msgEl(kind).textContent='Claude schaut sich das Foto an …';ui(0,true);
+  let r=null,err=null;
+  try{r=await sample.json(ASK,{images:[blob],modelTier:cfg.g?'default':'quick',signal:ctl.signal})}catch(e){err=e}
+  busy=null;
+  if(err){const m=errMsg(err);msgEl(kind).textContent=m;badge(null,m);ui(0,true);return}
+  const n=Number(r&&r.top),note=r&&typeof r.hint==='string'?' '+r.hint.slice(0,140):'',unsure=!!r&&r.confidence==='low';
+  const okN=!!r&&r.visible!==false&&Number.isInteger(n)&&n>=1&&n<=6;
+  lastRead={n:okN?n:0,unsure};
+  if(!okN){msgEl(kind).textContent='Claude sieht keinen Würfel.'+note;badge(null,'Kein Würfel erkannt');ui(0,true);return}
+  badge(null,`Claude: ${n} oben${unsure?' (unsicher)':''}`);
+  if(kind==='start')applyStart(n,unsure,note);else applyEnd(n,unsure,note);
+  ui(0,true);
+}
+function markStart(n){for(const b of $('startFaces').children)b.setAttribute('aria-pressed',String(+b.dataset.n===n))}
+function applyStart(n,unsure,note){
+  const m=$('startMsg');
+  if(st==='ready'||st==='off'){setStart(n);renderPred()}
+  else if(st==='shaking'||st==='settling'){cfg.start=n;saveCfg();fmap=faceMap(n);markStart(n);renderPred()}/* nur umbenennen: gleiche Physik, andere Beschriftung */
+  else{m.textContent=`Claude hat ${n} gelesen, das kam aber zu spät für diesen Wurf.`;return}
+  m.textContent=unsure?`Claude meint die ${n}, ist aber unsicher. Falsch? Tipp die richtige Zahl an.`+note:`Claude: Die ${n} liegt oben.`;
+}
+function applyEnd(n,unsure,note){
+  if(!(st==='result'&&res&&!res.recorded)){$('truthMsg').textContent=`Claude hat ${n} gelesen, der Wurf ist aber schon eingetragen.`;return}
+  if(unsure){res.sug=n;renderTruth();$('truthMsg').textContent=`Claude meint die ${n}, ist aber unsicher. Stimmt das? Dann tipp auf die ${n}, sonst auf die richtige Zahl.`+note;return}
+  recordTruth(n,true);
+}
+
+/* ---------- Selbst einstellen: Mikrofon-Schwelle, Anzahl Würfel ---------- */
+let thrAdj=0,fix=null,lastAL='';
+const AU={idle:[],raiseT:0,lowerT:0,nMsg:''},perf={ms:0,ps:0};
+function idleHit(t){
+  AU.idle.push(t);while(AU.idle.length&&AU.idle[0]<t-8)AU.idle.shift();
+  if(AU.idle.length>=6&&thrAdj<12){thrAdj+=2;AU.idle.length=0;AU.raiseT=t;hint('Einzelnes Klackern ohne Wurf: Das Mikrofon hört jetzt etwas unempfindlicher hin.')}
+}
+function autoSens(T){
+  if(st==='shaking'&&manualT&&T-throwT>1.5&&T-AU.lowerT>0.6&&thrAdj>-6){let hc=0;for(let i=hits.length-1;i>=0&&hits[i].t>=throwT;i--)hc++;if(hc/(T-throwT)<3){thrAdj-=1;AU.lowerT=T}}
+  if(thrAdj>0&&T-AU.raiseT>20){thrAdj-=1;AU.raiseT=T}
+  if(thrAdj<0&&st!=='shaking'&&T-AU.lowerT>30){thrAdj+=1;AU.lowerT=T}
+}
+/* Anzahl simulierter Würfel nach Rechenleistung */
+function autoN(){
+  if(!cfg.Nauto||perf.ps<4000)return;
+  const load=480*cfg.N*(perf.ms/perf.ps)/1000;let N=cfg.N;
+  if(lagWarn||load>0.55)N=Math.max(64,cfg.N/2);else if(load<0.15&&cfg.N<256)N=cfg.N*2;
+  if(N!==cfg.N){AU.nMsg=N<cfg.N?`Gerät ausgelastet: ab jetzt ${N} Würfel`:`Gerät schnell genug: ab jetzt ${N} Würfel`;cfg.N=N;saveCfg()}
+  perf.ms=0;perf.ps=0;
+}
+
+/* ---------- Ablauf ---------- */
+let st='off',throwT=0,simT=0,quietT=0,settleT=0,res=null,nReal=0,nRes=0,ess=0,demoThrow=false,lagWarn=false,manualT=0;
+const silentDrive=()=>!micOn&&!demoOn,waitStart=()=>!!(busy&&busy.kind==='start'&&performance.now()-busy.t0<60000);
+let pend=[];const spans=[],trail=[];
+const TOL=0.04,LMISS=Math.log(0.4),LFALSE=Math.log(0.7);
+function toReady(){st='ready';resetEnsemble(cfg.start);quietT=0;renderTruth();renderPred()}
+function beginThrow(t,manual){
+  if(st!=='ready')return;
+  fix=null;AU.idle.length=0;perf.ms=0;perf.ps=0;manualT=manual?t:0;if(!busy)$('badge').hidden=true;
+  resetEnsemble(cfg.start);
+  throwT=t;simT=t-0.05;pend=hits.filter(h=>h.t>=t-0.06).map(h=>h.t);nReal=0;nRes=0;lagWarn=false;
+  demoThrow=demoOn&&!micOn;res=null;
+  spans.push({a:t,b:null});if(spans.length>20)spans.shift();
+  st='shaking';quietT=0;renderPred();renderTruth();
+}
+function closeSpan(t){const s=spans[spans.length-1];if(s&&s.b==null)s.b=t}
+function advanceSim(target,t0){
+  if(target-simT>0.6){simT=target-0.6;lagWarn=true}
+  let n=0;
+  while(simT+DT<=target){
+    const t=simT+DT;drive.track=false;
+    drive.env=st==='settling'?0:silentDrive()?0.75:Math.max(envAt(t),manualT?0.2:0);
+    for(let i=0;i<P.length;i++)stepP(P[i],t);
+    simT=t;
+    if((++n&7)===0&&performance.now()-t0>12)break;
+  }
+  perf.ms+=performance.now()-t0;perf.ps+=n*P.length;
+}
+function evalHits(){
+  while(pend.length&&pend[0]<simT-TOL){
+    const h=pend.shift();nReal++;
+    for(const d of P){let bi=-1,be=TOL;for(let i=0;i<d.ct.length;i++){const o=d.ct[i];if(!o.m){const e=Math.abs(o.t-h);if(e<=be){be=e;bi=i}}}
+      if(bi>=0){d.ct[bi].m=true;d.nM++}else d.lw+=LMISS}
+  }
+  const lim=Math.min(simT-2*TOL-0.01,audioKnown-TOL-0.02);
+  for(const d of P)while(d.ct.length&&d.ct[0].t<lim){const o=d.ct.shift();if(!o.m)d.lw+=LFALSE}
+}
+function normW(){let m=-Infinity;for(const d of P)if(d.lw>m)m=d.lw;let s=0;for(const d of P){d.wt=Math.exp(d.lw-m);s+=d.wt}let s2=0;for(const d of P){d.wt/=s;s2+=d.wt*d.wt}return 1/s2}
+function resample(){
+  const n=P.length,src=new Array(n),u0=R()/n;let c=0,i=0;
+  for(let k=0;k<n;k++){const u=u0+k/n;while(i<n-1&&c+P[i].wt<u){c+=P[i].wt;i++}src[k]=i}
+  const seen=new Set(),out=new Array(n);let nd=-1;
+  for(let k=0;k<n;k++){const b=cloneP(P[src[k]]);
+    if(seen.has(src[k])){b.w[0]+=gauss()*0.6;b.w[1]+=gauss()*0.6;b.w[2]+=gauss()*0.6;b.v[0]+=gauss()*0.01;b.v[2]+=gauss()*0.01;b.ph+=gauss()*0.3;b.f*=1+gauss()*0.05;b.sleep=false;b.rest=0}
+    else seen.add(src[k]);
+    if(src[k]===disp&&nd<0)nd=k;out[k]=b}
+  P=out;disp=nd>=0?nd:0;nRes++;
+}
+function adaptGain(){
+  const a=simT-1;if(a<throwT+0.3)return;
+  let real=0;for(let i=hits.length-1;i>=0&&hits[i].t>a;i--)if(hits[i].t<=simT)real++;
+  let sim=0;for(const d of P){const h=d.hist;for(let i=h.length-1;i>=0&&h[i]>a;i--)sim++}sim/=P.length;
+  gainA=clamp(gainA*Math.pow((real+1)/(sim+1),0.015),0.1,4);
+}
+function pickDisp(){let b=0;for(let i=1;i<P.length;i++)if(P[i].wt>P[b].wt)b=i;if(!P[disp]||P[b].wt>1.6*P[disp].wt){if(b!==disp){disp=b;trail.length=0}}}
+function updState(T){
+  if(st==='shaking'){
+    if(silentDrive()||(manualT&&T-throwT<3))return;
+    if(envV<0.12){if(!quietT)quietT=T;else if(T-quietT>0.8){st='settling';settleT=simT;closeSpan(quietT)}}else quietT=0;
+  }else if(st==='settling'){
+    const lastH=hits.length?hits[hits.length-1].t:-9;
+    if(!silentDrive()&&envV>0.35&&lastH>T-0.3){st='shaking';quietT=0;spans.push({a:T,b:null})}
+    else if(((P.every(d=>d.sleep)&&simT-settleT>0.4)||simT-settleT>3)&&!waitStart())finalize();
+  }
+}
+function finalize(){
+  ess=normW();const dist=[0,0,0,0,0,0],raw=[0,0,0,0,0,0];
+  for(const d of P){const f=topFace(d);dist[f-1]+=d.wt;raw[f-1]+=1/P.length}
+  let k=0;for(let i=1;i<6;i++)if(dist[i]>dist[k])k=i;
+  res={dist,raw,pred:k+1,p:dist[k],ess,hits:nReal,start:cfg.start,demo:demoThrow,recorded:false,dur:Math.max(0,simT-throwT)};
+  st='result';closeSpan(simT);if(demoThrow)demoOn=false;autoN();renderPred();renderTruth();
+}
+function recordTruth(n,auto){
+  if(st==='ready'&&fix&&!auto){/* Korrektur des automatisch eingetragenen Wurfs */
+    const o=log[fix.i];if(o&&o.actual!==n){o.actual=n;o.pa=+fix.dist[n-1].toFixed(4);saveLog();renderScore()}
+    if(res===fix.res)res.actual=n;fix=null;setStart(n);renderPred();renderTruth();
+    $('truthMsg').textContent=`Korrigiert: Die ${n} lag oben.`;return}
+  if(st!=='result'||!res)return;
+  res.actual=n;
+  if(!res.demo&&!res.recorded){log.push({ts:Date.now(),start:res.start,pred:res.pred,pp:+res.p.toFixed(4),pa:+res.dist[n-1].toFixed(4),actual:n,hits:res.hits,auto:!!auto});saveLog();res.recorded=true;renderScore();fix=auto?{i:log.length-1,dist:res.dist,res}:null}
+  setStart(n);toReady();if(!res.demo)$('startMsg').textContent=`Die ${n} vom letzten Wurf liegt jetzt oben. Würfel bewegt? Dann neu lesen.`;
+  $('truthMsg').textContent=res.demo?'Demo-Wurf – zählt nicht zur Bilanz.':auto?`Claude hat die ${n} gelesen und eingetragen. Falsch? Tipp die richtige Zahl an.`:`Eingetragen. Die ${n} liegt jetzt oben – bereit für den nächsten Wurf.`;
+}
+function setStart(n){cfg.start=n;saveCfg();for(const b of $('startFaces').children)b.setAttribute('aria-pressed',String(+b.dataset.n===n));if(st==='ready'||st==='off')resetEnsemble(n)}
+
+/* ---------- Geräte starten ---------- */
+function errText(e){const n=e&&e.name;
+  if(n==='NotAllowedError'||n==='SecurityError')return'Kamera und Mikrofon sind hier nicht erlaubt. In der Claude-App auf dem Handy gehen sie meist gar nicht: dann den Chat am Computer oder auf claude.ai im Browser öffnen.';
+  if(n==='NotFoundError')return'Keine Kamera und kein Mikrofon gefunden.';
+  if(n==='NotReadableError')return'Kamera oder Mikrofon wird gerade von einer anderen App benutzt.';
+  return'Start fehlgeschlagen: '+(e&&e.message||e);}
+function showErr(t){const el=$('err');el.textContent=t;el.hidden=false}
+function hint(t){$('hint').textContent=t;hintUntil=performance.now()+5000}
+let hintUntil=0;
+const VC=()=>({facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}});
+async function startLive(){
+  $('err').hidden=true;
+  const md=navigator.mediaDevices,ac={echoCancellation:false,noiseSuppression:false,autoGainControl:false};let s=null,e1=null;
+  if(md&&md.getUserMedia){
+    try{s=await md.getUserMedia({audio:ac,video:VC()})}catch(e){e1=e;
+      try{s=await md.getUserMedia({audio:ac})}catch(e2){try{s=await md.getUserMedia({video:VC()})}catch(e3){}}}}
+  if(!s){showErr((e1?errText(e1):'Hier gibt es keinen Zugriff auf Kamera oder Mikrofon.')+' Unten kannst du trotzdem Fotos wählen und den Wurf von Hand starten.');if(st==='off')toReady();return}
+  const at=s.getAudioTracks(),vt=s.getVideoTracks();
+  if(at.length){try{await ensureAudio();micStream=new MediaStream(at);actx.createMediaStreamSource(micStream).connect(tap);micOn=true;demoOn=false}catch(e){hint('Audio-Verarbeitung startet nicht: '+e.message)}}
+  if(vt.length){camStream=new MediaStream(vt);vid.srcObject=camStream;camOn=true;try{await vid.play()}catch(e){}}
+  $('startBox').hidden=true;
+  $('camInfo').textContent=camOn&&micOn?'Kamera + Mikrofon':camOn?'nur Kamera':'nur Mikrofon';
+  if(st!=='shaking'&&st!=='settling'){res=null;toReady()}
+  hint(camOn?'Leg den Würfel offen ins Bild und tipp unten auf „Startzahl lesen“.':'Keine Kamera: Startzahl antippen oder „Foto wählen“, dann schütteln.');
+  try{if(navigator.wakeLock)wakeLock=await navigator.wakeLock.request('screen')}catch(e){}
+}
+async function startDemo(){
+  if(micOn)return;
+  try{await ensureAudio()}catch(e){showErr('Audio geht in diesem Browser nicht: '+e.message);return}
+  demoOn=true;if(st!=='ready')toReady();
+  const src=actx.createBufferSource();src.buffer=shakeBuffer();const g=actx.createGain();g.gain.value=0.35;
+  src.connect(tap);src.connect(g);g.connect(actx.destination);src.start();
+  $('camInfo').textContent='Demo · kein Kamerabild';$('startBox').querySelector('.disp').textContent='Demo läuft: Das Klappern kommt aus dem Lautsprecher und wird ausgewertet wie ein Mikrofon.';
+}
+async function flipCam(){
+  if(!camOn){hint('Erst die Kamera starten.');return}
+  facing=facing==='environment'?'user':'environment';
+  try{const s=await navigator.mediaDevices.getUserMedia({video:VC()});camStream.getTracks().forEach(t=>t.stop());camStream=s;vid.srcObject=s;await vid.play().catch(()=>{})}
+  catch(e){hint(errText(e))}
+}
+
+
+/* ---------- Zeichnen: 3D ---------- */
+const cv3=$('sim');let yaw=0.6,pitch=0.52,auto=true,rot=null,sc3=1;
+cv3.addEventListener('pointerdown',e=>{rot={x:e.clientX,y:e.clientY,yaw,pitch};auto=false;cv3.setPointerCapture(e.pointerId)});
+cv3.addEventListener('pointermove',e=>{if(!rot)return;yaw=rot.yaw+(e.clientX-rot.x)*0.01;pitch=clamp(rot.pitch+(e.clientY-rot.y)*0.006,0.12,1.35)});
+for(const n of['pointerup','pointercancel'])cv3.addEventListener(n,()=>{rot=null});
+cv3.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){yaw-=0.15;auto=false}else if(e.key==='ArrowRight'){yaw+=0.15;auto=false}else return;e.preventDefault()});
+const FB=[[1,2],[2,0],[0,1]];
+function drawDie(g,d,pr,vz,ghost,alpha){
+  qMat(d.q,M2);const h=geo.h,ox=d.p[0]-d.c[0],oy=d.p[1],oz=d.p[2]-d.c[1];
+  const W=(b0,b1,b2)=>pr(ox+M2[0]*b0+M2[1]*b1+M2[2]*b2,oy+M2[3]*b0+M2[4]*b1+M2[5]*b2,oz+M2[6]*b0+M2[7]*b1+M2[8]*b2);
+  const b=[0,0,0];
+  for(let a=0;a<3;a++)for(const s of[1,-1]){
+    const nx=M2[a]*s,ny=M2[3+a]*s,nz=M2[6+a]*s;
+    if(vz(nx,ny,nz)>=0)continue;
+    const u=FB[a][0],v=FB[a][1];
+    g.beginPath();
+    [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([cu,cv],i)=>{b[0]=b[1]=b[2]=0;b[a]=s*h;b[u]=cu*h;b[v]=cv*h;const p=W(b[0],b[1],b[2]);i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])});
+    g.closePath();
+    if(ghost){g.strokeStyle=al(C.ink,alpha);g.lineWidth=0.9;g.stroke();continue}
+    const lum=0.74+0.26*Math.max(0,nx*0.35+ny*0.85-nz*0.25);
+    g.fillStyle=`rgb(${Math.round(252*lum)},${Math.round(248*lum)},${Math.round(238*lum)})`;g.fill();g.strokeStyle='rgba(60,50,40,.55)';g.lineWidth=1;g.stroke();
+    g.fillStyle='#c8232c';
+    for(const[pu,pv]of PIPS[fmap[a*2+(s>0?0:1)]]){b[0]=b[1]=b[2]=0;b[a]=s*h*1.01;b[u]=pu*h*0.5;b[v]=pv*h*0.5;const p=W(b[0],b[1],b[2]);g.beginPath();g.arc(p[0],p[1],Math.max(1.2,h*0.16*sc3*p[2]),0,TAU);g.fill()}
+  }
+}
+function draw3D(){
+  const[Wd,H,dp]=fit(cv3),g=cv3.getContext('2d');g.setTransform(dp,0,0,dp,0,0);g.clearRect(0,0,Wd,H);
+  if(auto&&st!=='shaking'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)yaw+=0.003;
+  const Rc=geo.R,Hc=geo.Hc,h=geo.h,span=Math.max(2.5*Rc,1.9*Hc),sc=Math.min(Wd,H)*0.9/span,Dd=span*2.4,ty=Hc*0.42;sc3=sc;
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const pr=(x,y,z)=>{y-=ty;const X=x*cy-z*sy,Z1=x*sy+z*cy,Y=y*cp+Z1*sp,Z=-y*sp+Z1*cp,f=Dd/(Dd+Z);return[Wd/2+X*sc*f,H/2-Y*sc*f,f]};
+  const vz=(nx,ny,nz)=>-ny*sp+(nx*sy+nz*cy)*cp;
+  g.fillStyle=al(C.ink,0.05);g.beginPath();for(let i=0;i<=40;i++){const a=i/40*TAU,p=pr(Math.cos(a)*Rc*1.12,0,Math.sin(a)*Rc*1.12);i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])}g.fill();
+  g.strokeStyle=al(C.mute,0.5);g.lineWidth=1;
+  for(const yy of[0,Hc*0.5,Hc]){g.beginPath();for(let i=0;i<=48;i++){const a=i/48*TAU,p=pr(Math.cos(a)*Rc,yy,Math.sin(a)*Rc);i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])}g.stroke()}
+  for(let i=0;i<16;i++){const a=i/16*TAU,c=Math.cos(a)*Rc,s=Math.sin(a)*Rc,p1=pr(c,0,s),p2=pr(c,Hc,s);g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.stroke()}
+  const gh=P.map((q,i)=>i).filter(i=>i!==disp).sort((a,b)=>(P[b].wt||0)-(P[a].wt||0)).slice(0,40);
+  for(const i of gh)drawDie(g,P[i],pr,vz,true,clamp(0.08+(P[i].wt||0)*P.length*0.12,0.08,0.45));
+  const d=P[disp];if(!d)return;
+  const ox=d.p[0]-d.c[0],oz=d.p[2]-d.c[1],s0=pr(ox,0,oz);
+  g.fillStyle=al(C.ink,0.2);g.beginPath();g.ellipse(s0[0],s0[1],h*1.4*sc*s0[2],h*1.4*sc*s0[2]*sp,0,0,TAU);g.fill();
+  if(trail.length>1){g.strokeStyle=C.orange;g.lineWidth=2;g.lineJoin='round';g.beginPath();trail.forEach((q,i)=>{const p=pr(q[0],q[1],q[2]);i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])});g.stroke()}
+  drawDie(g,d,pr,vz,false,1);
+  const L=pr(ox,d.p[1]+h,oz),txt=`Würfel · v ${fmt(Math.hypot(d.v[0],d.v[1],d.v[2]),2)} m/s`;
+  g.font='600 13px Inter,system-ui,sans-serif';const tw=g.measureText(txt).width+14,lx=clamp(L[0]+34,4,Wd-tw-4),ly=clamp(L[1]-46,4,H-30);
+  g.strokeStyle=C.ink;g.lineWidth=1;g.beginPath();g.moveTo(L[0],L[1]-4);g.lineTo(lx,ly+12);g.stroke();
+  g.fillStyle=al(C.panel,0.92);g.fillRect(lx,ly,tw,24);g.strokeRect(lx+0.5,ly+0.5,tw-1,23);g.fillStyle=C.ink;g.textBaseline='middle';g.fillText(txt,lx+7,ly+12);g.textBaseline='alphabetic';
+}
+
+/* ---------- Zeichnen: Zeitleiste ---------- */
+const tl=$('tl');
+function drawTL(T){
+  const[W,H,dp]=fit(tl),g=tl.getContext('2d');g.setTransform(dp,0,0,dp,0,0);g.clearRect(0,0,W,H);
+  const L=Math.min(96,W*0.24),span=6,x=t=>L+(t-(T-span))/span*(W-L-10),rh=(H-24)/3;
+  g.font='600 12px Inter,system-ui,sans-serif';g.textBaseline='middle';
+  [['Mikrofon',C.teal],['Treffer',C.violet],['Simulation',C.orange]].forEach(([n,c],i)=>{g.fillStyle=c;g.fillRect(4,rh*i+rh/2-4,8,8);g.fillStyle=C.mute;g.fillText(n,18,rh*i+rh/2);g.strokeStyle=C.line;g.lineWidth=1;g.beginPath();g.moveTo(L,rh*(i+1)-0.5);g.lineTo(W-10,rh*(i+1)-0.5);g.stroke()});
+  if(!actx){g.fillStyle=C.mute;g.fillText('Mikrofon aus – oben starten',L+8,rh/2);g.textBaseline='alphabetic';return}
+  g.save();g.beginPath();g.rect(L,0,W-L-10,H);g.clip();
+  for(const s of spans){const a=x(s.a),b=x(s.b==null?T:s.b);if(b<L)continue;g.fillStyle=al(C.orange,0.1);g.fillRect(a,0,b-a,rh*3)}
+  if(hopK){g.fillStyle=C.teal;const n=Math.round(span/hopDur),k0=Math.max(0,hopK-n),bw=Math.max(1,(W-L)/n);for(let k=k0;k<hopK;k++){if(hopK-k>=RING)continue;const v=LVL[k%RING],hh=Math.max(0.6,v*(rh-8));g.fillRect(x(aT0+k*hopDur),rh/2-hh/2,bw,hh)}}
+  g.strokeStyle=C.violet;g.lineWidth=1.5;g.beginPath();for(let i=hits.length-1;i>=0&&hits[i].t>T-span;i--){const xx=x(hits[i].t),hh=clamp(hits[i].s/40,0.3,1)*(rh-8);g.moveTo(xx,rh*1.5-hh/2);g.lineTo(xx,rh*1.5+hh/2)}g.stroke();
+  const d=P[disp];if(d&&st!=='ready'&&st!=='off'){g.strokeStyle=C.orange;g.beginPath();for(const t of d.hist)if(t>=throwT&&t>T-span){const xx=x(t);g.moveTo(xx,rh*2+5);g.lineTo(xx,rh*3-5)}g.stroke();
+    if(st==='shaking'||st==='settling'){g.setLineDash([3,3]);g.strokeStyle=C.mute;g.beginPath();g.moveTo(x(simT),0);g.lineTo(x(simT),rh*3);g.stroke();g.setLineDash([])}}
+  g.restore();
+  g.fillStyle=C.mute;g.textAlign='center';for(let s=0;s<=span;s++){const xx=x(T-s);g.fillText(s?`−${s} s`:'jetzt',clamp(xx,L+14,W-24),H-10)}g.textAlign='left';g.textBaseline='alphabetic';
+}
+
+/* ---------- Anzeige ---------- */
+const NAMES={off:'Aus',ready:'Bereit',shaking:'Schüttelt',settling:'Rollt aus',result:'Ergebnis'};
+let uiT=0;
+function liveDist(){const d=[0,0,0,0,0,0];if(st==='off'||st==='ready'){d[cfg.start-1]=1;return d}if(st==='result'&&res)return res.dist;const w=P.reduce((s,q)=>s+(q.wt||0),0)||1;for(const q of P)d[topFace(q)-1]+=(q.wt||0)/w;return d}
+function autoItems(){
+  const L=[];
+  L.push(busy?['busy','Claude',busy.kind==='start'?'liest die Startzahl …':'liest das Ergebnis …']
+    :cl==='ok'?['ok','Claude',lastRead&&lastRead.n?`verbunden · zuletzt gelesen: ${lastRead.n}${lastRead.unsure?' (unsicher)':''}`:'verbunden · liest, wenn du auf „lesen“ tippst']
+    :cl==='wait'?['','Claude','verbindet sich …']
+    :['warn','Claude',cl==='noimg'?'kann hier keine Fotos lesen':cl==='denied'?'nicht erlaubt':'in dieser Ansicht nicht da']);
+  L.push(camOn?['ok','Kamera','an · nur für die Fotos, keine Rahmen']:['','Kamera',st==='off'?'startet mit „Starten“':'aus · „Foto wählen“ oder Zahl antippen']);
+  L.push(!micOn?['','Mikrofon',demoOn?'Demo-Ton':st==='off'?'aus':'aus · Wurf von Hand starten und beenden']:thrAdj>0?['warn','Mikrofon',`Störgeräusche · ${thrAdj} dB unempfindlicher`]:thrAdj<0?['ok','Mikrofon',`leise Klacker · ${-thrAdj} dB empfindlicher`]:['ok','Mikrofon','Schwelle passt']);
+  L.push([lagWarn?'warn':'ok','Rechnen',AU.nMsg||`${cfg.N} Würfel${cfg.Nauto?', passt sich an':''}`]);
+  return L;
+}
+function ui(T,force){
+  const now=performance.now();if(!force&&now-uiT<100)return;uiT=now;if(force)T=actx?actx.currentTime:0;
+  const pill=$('pill');pill.dataset.s=st;pill.textContent=NAMES[st];
+  $('clock').textContent=(st==='shaking'||st==='settling'?fmt(Math.max(0,T-throwT),2):st==='result'&&res?fmt(res.dur,2):'0,00')+' s';
+  const dist=liveDist(),mx=dist.indexOf(Math.max(...dist));
+  $('distTitle').innerHTML=st==='result'?'<b>Vorhersage</b> nach dem Ausrollen':st==='shaking'||st==='settling'?'<b>Jetzt oben</b> in der Simulation':'<b>Jetzt oben</b> vor dem Wurf';
+  $('distNote').textContent=st==='result'&&res?`Raten: 16,7 % je Seite`:`${P.length} Würfel`;
+  $('dist').innerHTML=dist.map((p,i)=>`<div class="dc${i===mx?' mx':''}">${dieSVG(i+1)}<span>${pct(p)}</span><i><b style="width:${clamp(p/0.5*100,0,100).toFixed(1)}%"></b></i></div>`).join('');
+  const d=P[disp],f1=d&&(nReal+d.nC)?2*d.nM/(nReal+d.nC):0,running=st==='shaking'||st==='settling'||st==='result';
+  $('meta').innerHTML=running?`<span>Kontakte bester Würfel <b>${d?d.nC:0}</b></span><span>Treffer im Ton <b>${nReal}</b></span><span>Übereinstimmung <b>${pct(f1)}</b></span><span>wirksame Würfel <b>${fmt(st==='result'&&res?res.ess:ess,0)} / ${P.length}</b></span><span>Antrieb <b>${silentDrive()?'fest, ohne Ton':'Ton'} · ×${fmt(gainA,2)}</b></span>`
+    :`<span>Startseite <b>${cfg.start}</b></span><span>Becher <b>${fmt(cfg.D,1)} × ${fmt(cfg.H,1)} cm</b></span><span>Würfel <b>${fmt(cfg.S*10,0)} mm</b></span>`;
+  $('simInfo').textContent=`${P.length} Würfel · 480 Schritte/s${lagWarn?(cfg.Nauto?' · Gerät ausgelastet, nächster Wurf mit weniger Würfeln':' · Gerät zu langsam, weniger Würfel einstellen'):''}`;
+  const aHtml=autoItems().map(([c,a,b])=>`<li class="${c}"><i></i><b>${a}</b><span>${b}</span></li>`).join('');if(aHtml!==lastAL){lastAL=aHtml;$('autoList').innerHTML=aHtml}
+  const recent=hits.filter(h=>h.t>T-6).length;
+  $('tlf').innerHTML=`<span>Treffer in 6 s <b>${recent}</b></span><span>Pegel <b>${pct(envV)}</b></span><span>Neu verteilt <b>${nRes}×</b></span>`;
+  if(now>hintUntil)$('hint').textContent=st==='ready'?(busy?'Claude liest die Startzahl … du kannst schon schütteln.':!micOn?'Ohne Mikrofon: „Wurf starten“ tippen, schütteln, „Jetzt auswerten“ tippen.':`Start: ${cfg.start}. Becher drüber und schütteln, die App startet von selbst.`)
+    :st==='shaking'?(silentDrive()?'Ohne Mikrofon: Tipp „Jetzt auswerten“, wenn du fertig bist.':`Schüttelt … ${nReal+pend.length} Treffer gehört`)
+    :st==='settling'?(waitStart()?'Warte noch auf Claudes Startzahl …':'Still, die simulierten Würfel rollen aus …')
+    :st==='result'?(res&&res.demo?'Demo fertig. Nochmal: „Demo-Wurf“.':busy?'Claude liest das Ergebnis …':res&&!res.recorded?'Heb den Becher hoch und tipp unten auf „Ergebnis lesen“.':''):'';
+  const can=cl==='ok'||cl==='wait',endOk=!!(st==='result'&&res&&!res.recorded&&!res.demo),bS=$('bReadStart'),bE=$('bReadEnd');
+  bS.hidden=bE.hidden=!can;if(!can&&!$('startMsg').textContent)$('startMsg').textContent=clNote();
+  bS.textContent=busy&&busy.kind==='start'?'Abbrechen':'Startzahl lesen';bE.textContent=busy&&busy.kind==='end'?'Abbrechen':'Ergebnis lesen';
+  bS.disabled=busy?busy.kind!=='start':!(camOn&&(st==='ready'||st==='off'));bE.disabled=busy?busy.kind!=='end':!(camOn&&endOk);
+  $('bPickStart').hidden=$('bPickEnd').hidden=camOn||!can;$('bPickStart').disabled=!!busy||!(st==='ready'||st==='off');$('bPickEnd').disabled=!!busy||!endOk;
+  $('bGo').disabled=st!=='ready';$('bStop').disabled=st!=='shaking';$('bReset').disabled=st==='off';$('bFlip').disabled=!camOn;
+}
+function renderPred(){
+  const el=$('pred');
+  if(st==='shaking'||st==='settling'){el.innerHTML=`<div>${dieSVG(cfg.start,'xl')}</div><div><p class="kick">Wurf läuft · Start ${cfg.start}</p><h2>Tipp kommt, wenn es still wird</h2><p>${silentDrive()?'Ohne Mikrofon schütteln die simulierten Würfel gleichmäßig. Tipp „Jetzt auswerten“, wenn du fertig bist.':'Die simulierten Würfel klappern mit. Hör auf zu schütteln, dann rollen sie aus.'}</p></div>`;return}
+  if(!res){el.innerHTML=`<div>${dieSVG(cfg.start,'xl')}</div><div><p class="kick">Noch kein Tipp</p><h2>Start: Die ${cfg.start} liegt oben</h2><p>Stimmt das nicht? Oben „Startzahl lesen“ oder die Zahl antippen. Dann Becher drüber, schütteln, aufhören: Die simulierten Würfel rollen aus und die App gibt ihren Tipp ab.</p></div>`;return}
+  const v=res.p<0.25?'Kaum besser als Raten.':res.p<0.4?'Leichte Tendenz – laut Modell.':'Deutliche Tendenz – laut Modell.',se=Math.sqrt(res.p*(1-res.p)/Math.max(1,res.ess));
+  el.innerHTML=`<div>${dieSVG(res.pred,'xl')}</div><div><p class="kick">${res.actual?(res.actual===res.pred?'Letzter Wurf: Treffer':`Letzter Wurf: daneben, oben lag die ${res.actual}`):res.demo?'Demo-Tipp':'Tipp der App'}</p><h2>Die ${res.pred} liegt oben</h2><p class="pp"><b>${pct(res.p)}</b> · Raten wäre 16,7 %</p><p>${v} Unsicherheit ± ${fmt(se*100,0)} Punkte. Ohne Ton-Abgleich: ${pct(res.raw[res.pred-1])}. ${res.hits} Aufschläge gehört, ${fmt(res.dur,1)} s geschüttelt.</p></div>`;
+}
+function renderTruth(){
+  const on=(st==='result'&&res&&!res.recorded)||(st==='ready'&&!!fix);
+  for(const b of $('truthFaces').children){const n=+b.dataset.n;b.disabled=!on||!!(res&&res.demo);b.classList.toggle('sug',!!(res&&((fix&&st==='ready'&&n===res.actual)||(st==='result'&&!res.recorded&&res.sug===n))))}
+  $('bSkip').disabled=st!=='result';
+  if(st==='result'&&!(res&&res.sug))$('truthMsg').textContent=res&&res.demo?'Demo-Wurf, es gibt keinen echten Würfel. Zählt nicht zur Bilanz.':cl==='ok'||cl==='wait'?'Becher hochheben und auf „Ergebnis lesen“ tippen. Du kannst die Zahl auch selbst antippen.':'Tipp auf die Augenzahl, die wirklich oben liegt.';
+  else if(st==='shaking'||st==='settling')$('truthMsg').textContent='';
+}
+function tail(n,k,p){if(k<=0)return 1;let pm=Math.pow(1-p,n),s=0;for(let i=0;i<=n;i++){if(i>=k)s+=pm;pm*=(n-i)/(i+1)*p/(1-p)}return Math.min(1,s)}
+function critK(n){for(let k=0;k<=n;k++)if(tail(n,k,1/6)<=0.05)return k;return n+1}
+function renderScore(){
+  const n=log.length,k=log.filter(o=>o.pred===o.actual).length;
+  $('scoreBig').textContent=`${k} von ${n}`;
+  if(!n){$('scoreTxt').textContent='Noch keine Würfe eingetragen. Nach jedem Wurf liest Claude auf einem Foto, was wirklich oben lag (oder du tippst es an).'}
+  else{const crit=critK(n),p=tail(n,k,1/6),mpa=log.reduce((s,o)=>s+o.pa,0)/n;
+    $('scoreTxt').textContent=`Raten trifft im Schnitt ${fmt(n/6,1)}-mal. `+(crit>n?'Für eine Aussage sind es noch zu wenige Würfe. ':k>=crit?`Auffällig: So viele Treffer schafft Raten nur mit ${pct(p,1)} Wahrscheinlichkeit. `:`Kein Hinweis auf Können – ab ${crit} Treffern wäre es auffällig (unter 5 % Zufall). `)+`Dem echten Ergebnis gab die App im Schnitt ${pct(mpa,1)}, Raten gibt 16,7 %.`}
+  $('hist').innerHTML=log.slice(-12).reverse().map((o,i)=>`<li><span>Wurf ${n-i}</span>${dieSVG(o.pred,'sm')}<span>Tipp ${o.pred} · ${pct(o.pp)}</span><span>echt ${o.actual}</span><b class="${o.pred===o.actual?'ok':'no'}">${o.pred===o.actual?'Treffer':'daneben'}</b></li>`).join('');
+}
+
+
+/* ---------- Schleife ---------- */
+function loop(){
+  requestAnimationFrame(loop);
+  const T=actx?actx.currentTime:0;
+  if(micOn)autoSens(T);
+  if(st==='shaking'||st==='settling'){
+    advanceSim(T-LAG,performance.now());
+    if(silentDrive()){for(const d of P)d.ct.length=0}else evalHits();ess=normW();
+    if(st==='shaking'&&!silentDrive()){adaptGain();if(ess<P.length*0.5){resample();ess=normW()}}
+    pickDisp();updState(T);
+    const d=P[disp];if(d){trail.push([d.p[0]-d.c[0],d.p[1],d.p[2]-d.c[1],simT]);while(trail.length&&trail[0][3]<simT-0.9)trail.shift()}
+  }
+  draw3D();drawTL(T);ui(T);
+}
+
+/* ---------- Bedienung ---------- */
+faceButtons($('startFaces'),n=>{if(st==='shaking'||st==='settling'){hint('Während des Wurfs nicht änderbar.');return}if(st==='result'){hint('Erst unten eintragen, was oben liegt.');return}setStart(n);renderPred();$('startMsg').textContent=`Startzahl ${n} von Hand gesetzt.`});
+faceButtons($('truthFaces'),n=>recordTruth(n,false));
+$('bLive').onclick=()=>startLive();
+$('bDemo').onclick=startDemo;
+$('bReadStart').onclick=()=>askClaude('start');
+$('bReadEnd').onclick=()=>askClaude('end');
+$('bPickStart').onclick=()=>{pickKind='start';$('fileIn').click()};
+$('bPickEnd').onclick=()=>{pickKind='end';$('fileIn').click()};
+$('fileIn').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(f)askClaude(pickKind,f)});
+$('bGo').onclick=async()=>{if(st!=='ready')return;if(!actx){try{await ensureAudio()}catch(e){hint('Audio geht in diesem Browser nicht.');return}}beginThrow(actx.currentTime-0.02,true)};
+$('bStop').onclick=()=>{if(st==='shaking'){st='settling';settleT=simT;closeSpan(actx.currentTime)}};
+$('bReset').onclick=()=>{if(st!=='off'){res=null;toReady();$('truthMsg').textContent=''}};
+$('bSkip').onclick=()=>{if(st==='result'){toReady();$('truthMsg').textContent='Übersprungen. Startzahl prüfen, dann weiter.'}};
+$('bFlip').onclick=flipCam;
+$('bUndo').onclick=()=>{if(log.length){log.pop();saveLog();renderScore();if(fix&&fix.i>=log.length){fix=null;renderTruth()}}};
+let clearArm=0;$('bClear').onclick=e=>{if(!log.length)return;if(Date.now()-clearArm>4000){clearArm=Date.now();e.target.textContent='Wirklich alles löschen?';setTimeout(()=>{e.target.textContent='Alles löschen'},4000);return}log=[];saveLog();renderScore();e.target.textContent='Alles löschen'};
+$('bCopy').onclick=async e=>{const n=log.length,k=log.filter(o=>o.pred===o.actual).length;
+  const txt=[`Würfel-Schüttel-Test: ${k} Treffer bei ${n} Würfen (Raten: ${fmt(n/6,1)})`,...log.map((o,i)=>`Wurf ${i+1}: Start ${o.start}, Tipp ${o.pred} (${pct(o.pp)}), echt ${o.actual}, ${o.hits} Aufschläge`)].join('\n');
+  try{await navigator.clipboard.writeText(txt);e.target.textContent='Kopiert'}catch(err){e.target.textContent='Kopieren blockiert'}setTimeout(()=>{e.target.textContent='Als Text kopieren'},2500)};
+const bindNum=(id,key,lo,hi)=>{const el=$(id);el.value=cfg[key];el.addEventListener('change',()=>{const v=parseFloat(String(el.value).replace(',','.'));if(isFinite(v)){cfg[key]=clamp(v,lo,hi);saveCfg();if(st==='off'||st==='ready')resetEnsemble(cfg.start)}el.value=cfg[key]})};
+bindNum('sD','D',3,20);bindNum('sH','H',3,20);bindNum('sS','S',0.8,3);
+$('sSens').value=cfg.sens;$('oSens').textContent=cfg.sens;$('sSens').addEventListener('input',e=>{cfg.sens=+e.target.value;$('oSens').textContent=cfg.sens;saveCfg()});
+$('sTrip').value=String(cfg.trip);$('sTrip').addEventListener('change',e=>{cfg.trip=+e.target.value;saveCfg()});
+$('sN').value=cfg.Nauto?'0':String(cfg.N);$('sN').addEventListener('change',e=>{const v=+e.target.value;cfg.Nauto=v===0;if(v)cfg.N=v;AU.nMsg='';saveCfg();if(st==='off'||st==='ready')resetEnsemble(cfg.start);else hint('Gilt ab dem nächsten Wurf.')});
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&micOn){try{if(navigator.wakeLock)wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}});
+$('sQ').value=String(cfg.g?1:0);$('sQ').addEventListener('change',e=>{cfg.g=+e.target.value?1:0;saveCfg()});
+
+setGeo();resetEnsemble(cfg.start);setStart(cfg.start);renderPred();renderTruth();renderScore();
+window.WST={get state(){return st},get hits(){return hits.length},get res(){return res},get log(){return log},get cl(){return cl},get busy(){return!!busy},get start(){return cfg.start},get thrAdj(){return thrAdj},get ess(){return ess},get gain(){return gainA}};
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

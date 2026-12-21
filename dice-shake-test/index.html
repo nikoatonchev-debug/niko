@@ -37,6 +37,12 @@ button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1.5px v
 button:disabled{opacity:.4;cursor:default}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 .note{color:var(--mute);font-size:14px}
+.auto{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:7px;font-size:14px}
+.auto li{display:flex;gap:8px;align-items:baseline}.auto li b{flex:none}
+.auto li i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--line);align-self:flex-start;margin-top:6px}
+.auto li.ok i{background:var(--teal)}.auto li.warn i{background:var(--orange)}
+.auto li span{color:var(--mute);flex:1;min-width:0}
+details.manual summary{cursor:pointer;color:var(--mute);font-size:14px;margin-bottom:8px}
 .stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .pane{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
 .ph{display:flex;align-items:center;gap:8px;padding:10px 14px;font:700 15px "Space Grotesk",sans-serif;border-bottom:1px solid var(--line)}
@@ -45,7 +51,7 @@ button:disabled{opacity:.4;cursor:default}
 .cam{position:relative;background:#0d0c0a;aspect-ratio:4/5;max-height:78vh;flex:1}
 .cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%}
 .cam video{object-fit:cover}
-#ov{touch-action:none;cursor:crosshair}
+#ov{touch-action:auto}#ov.drawing{touch-action:none;cursor:crosshair}
 .start{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:10px;padding:22px;background:radial-gradient(120% 90% at 30% 20%,#2c261d,#0d0c0a);color:#f1eadf}
 .start .disp{font-size:clamp(22px,2.6vw,30px);font-weight:700;max-width:18em;margin-bottom:6px}
 .start button{min-width:min(100%,270px);text-align:left}
@@ -117,13 +123,12 @@ details.band summary{cursor:pointer;font:700 17px "Space Grotesk",sans-serif;min
     <div class="ph"><span class="dot" style="background:var(--teal)"></span>Echt<small id="camInfo">Kamera aus</small></div>
     <div class="cam" id="cam">
       <video id="vid" playsinline muted autoplay></video>
-      <canvas id="ov" aria-label="Kamerabild. Ziehe einen Rahmen um Becher oder Würfel."></canvas>
+      <canvas id="ov" aria-label="Kamerabild. Die App markiert Würfel und Becher selbst."></canvas>
       <div class="start" id="startBox">
-        <p class="disp">Würfel unter den Becher, schütteln. Die App hört und rechnet live mit.</p>
-        <button id="bLive" class="pri">Kamera + Mikrofon starten</button>
-        <button id="bMic">Nur Mikrofon</button>
+        <p class="disp">Würfel hinlegen, Becher drüber, schütteln. Startzahl, Becher und Ergebnis erkennt die App selbst.</p>
+        <button id="bLive" class="pri">Starten</button>
         <button id="bDemo">Demo-Wurf ohne Kamera</button>
-        <p class="note">Läuft komplett in deinem Browser. Bild und Ton verlassen dein Gerät nicht.</p>
+        <p class="note">Nutzt Kamera und Mikrofon, ohne Kamera nur den Ton. Läuft komplett in deinem Browser, Bild und Ton verlassen dein Gerät nicht.</p>
         <p class="err" id="err" hidden></p>
       </div>
       <div class="hint" id="hint"></div>
@@ -146,13 +151,17 @@ details.band summary{cursor:pointer;font:700 17px "Space Grotesk",sans-serif;min
 <section class="band ctl">
   <div>
     <h3>Was liegt oben, bevor du schüttelst?</h3>
+    <p class="note" style="margin-bottom:10px">Liest die Kamera selbst, solange der Würfel offen daliegt. Antippen nur, wenn sie danebenliegt.</p>
     <div class="faces" id="startFaces"></div>
-    <button id="bReadStart">Augen per Kamera lesen</button>
+    <button id="bReadStart">Jetzt neu lesen</button>
   </div>
   <div>
-    <h3>Rahmen im Kamerabild ziehen um …</h3>
-    <div class="row" style="margin-bottom:10px"><button id="mCup" aria-pressed="true">Becher</button><button id="mDie" aria-pressed="false">Würfel</button><button id="mClr">Rahmen löschen</button></div>
-    <p class="note">Mit Becher-Rahmen folgt die Simulation der echten Becherbewegung. Ohne Rahmen schätzt sie das Schütteln aus dem Ton. Fürs Augenlesen einen engen Rahmen um die Oberseite des Würfels ziehen, am besten von schräg oben gefilmt.</p>
+    <h3>Automatik</h3>
+    <ul class="auto" id="autoList"></ul>
+    <details class="manual" id="manualBox"><summary>Rahmen von Hand ziehen</summary>
+      <div class="row" style="margin-bottom:10px"><button id="mCup" aria-pressed="true">Becher</button><button id="mDie" aria-pressed="false">Würfel</button><button id="mClr">Rahmen löschen</button></div>
+      <p class="note">Nur nötig, wenn die Erkennung nicht klappt: Knopf wählen, dann im Kamerabild einen Rahmen ziehen. Ein Rahmen von Hand hat Vorrang.</p>
+    </details>
   </div>
   <div>
     <h3>Schütteln</h3>
@@ -165,8 +174,9 @@ details.band summary{cursor:pointer;font:700 17px "Space Grotesk",sans-serif;min
   <div class="pred" id="pred" aria-live="polite"></div>
   <div>
     <h3>Was lag wirklich oben?</h3>
+    <p class="note" style="margin-bottom:10px">Liest die Kamera selbst, sobald du den Becher hochhebst, und trägt es ein. Antippen nur zum Korrigieren.</p>
     <div class="faces" id="truthFaces"></div>
-    <div class="row"><button id="bReadEnd">Augen per Kamera lesen</button><button id="bSkip">Überspringen</button></div>
+    <div class="row"><button id="bReadEnd">Jetzt lesen</button><button id="bSkip">Überspringen</button></div>
     <p class="note" id="truthMsg" style="margin-top:10px"></p>
   </div>
   <div>
@@ -184,9 +194,9 @@ details.band summary{cursor:pointer;font:700 17px "Space Grotesk",sans-serif;min
     <label>Becher innen, Durchmesser in cm<input id="sD" type="number" min="3" max="20" step="0.5" inputmode="decimal"></label>
     <label>Becher innen, Höhe in cm<input id="sH" type="number" min="3" max="20" step="0.5" inputmode="decimal"></label>
     <label>Würfel-Kante in cm<input id="sS" type="number" min="0.8" max="3" step="0.1" inputmode="decimal"></label>
-    <label>Empfindlichkeit Mikrofon: <output id="oSens"></output><input id="sSens" type="range" min="1" max="10" step="1"></label>
+    <label>Mikrofon, Grundwert (regelt sich selbst nach): <output id="oSens"></output><input id="sSens" type="range" min="1" max="10" step="1"></label>
     <label>Unterlage<select id="sTrip"><option value="1.2">glatt (Glas, Kunststoff)</option><option value="2">Holz, Tisch</option><option value="3">Teppich, Tuch</option></select></label>
-    <label>Simulierte Würfel<select id="sN"><option value="64">64</option><option value="128">128</option><option value="256">256</option></select></label>
+    <label>Simulierte Würfel<select id="sN"><option value="0">automatisch</option><option value="64">64</option><option value="128">128</option><option value="256">256</option></select></label>
     <button id="bFlip">Kamera wechseln</button>
   </div>
 </details>
@@ -195,9 +205,10 @@ details.band summary{cursor:pointer;font:700 17px "Space Grotesk",sans-serif;min
   <div>
     <h2>So rechnet die App</h2>
     <ol class="steps">
-      <li><b>Hören.</b> Das Mikrofon läuft ohne Rauschunterdrückung. Alle 5 ms misst die App die Energie der hohen Töne. Ein kurzer, steiler Anstieg zählt als Aufschlag des Würfels.</li>
-      <li><b>Sehen.</b> Mit dem Becher-Rahmen sucht die App den Becher in jedem Kamerabild wieder und rechnet seine Bewegung über den Becher-Durchmesser in Meter um. Hört das Mikrofon mehr Aufschläge, als die simulierten Würfel machen, legt die App Schüttelbewegung aus dem Ton dazu, bis beide zusammenpassen.</li>
-      <li><b>Simulieren.</b> 128 Würfel rollen gleichzeitig in einem virtuellen Becher: starre Körper, 480 Rechenschritte pro Sekunde, Stöße mit Rücksprung und Reibung an Boden, Wand und Becherboden. Jeder startet ein bisschen anders, weil niemand die echten Werte millimetergenau kennt.</li>
+      <li><b>Erkennen.</b> Die Kamera sucht im ganzen Bild nach dunklen, runden Punkten auf heller Fläche, die wie ein Würfelmuster liegen: punktsymmetrisch, bei 3 und 5 mit einem Auge in der Mitte. Seitenflächen sind meist dunkler als die Oberseite und fallen raus. So liest sie die Startzahl und nach dem Hochheben das Ergebnis, erst wenn der Tipp feststeht. Verschwindet der Würfel unter dem Becher, legt sie dort selbst den Becher-Rahmen an.</li>
+      <li><b>Hören.</b> Das Mikrofon läuft ohne Rauschunterdrückung. Alle 5 ms misst die App die Energie der hohen Töne. Ein kurzer, steiler Anstieg zählt als Aufschlag des Würfels. Klappert es, während der Würfel offen daliegt, ist das kein Wurf: Dann wird das Mikrofon von selbst unempfindlicher. Bewegt sich der Becher, aber es klackt kaum, wird es empfindlicher.</li>
+      <li><b>Sehen.</b> Im Becher-Rahmen sucht die App den Becher in jedem Kamerabild wieder. Die Größe des Würfels im Bild liefert den Maßstab (bei einem Rahmen von Hand dessen Breite), so wird aus Pixeln eine Bewegung in Metern. Hört das Mikrofon mehr Aufschläge, als die simulierten Würfel machen, legt die App Schüttelbewegung aus dem Ton dazu, bis beide zusammenpassen.</li>
+      <li><b>Simulieren.</b> 64 bis 256 Würfel, je nachdem, was das Gerät schafft, rollen gleichzeitig in einem virtuellen Becher: starre Körper, 480 Rechenschritte pro Sekunde, Stöße mit Rücksprung und Reibung an Boden, Wand und Becherboden. Jeder startet ein bisschen anders, weil niemand die echten Werte millimetergenau kennt.</li>
       <li><b>Abgleichen.</b> Klappert ein simulierter Würfel zur selben Zeit wie der echte, gewinnt er an Gewicht. Schlecht passende fliegen raus, gute werden kopiert. Das nennt man Partikelfilter.</li>
       <li><b>Tippen.</b> Wird es still, rollen alle Würfel aus. Der gewichtete Anteil pro Augenzahl ist die Vorhersage.</li>
     </ol>
@@ -206,7 +217,7 @@ details.band summary{cursor:pointer;font:700 17px "Space Grotesk",sans-serif;min
     <h2>Warum fast immer rund 17 % herauskommen</h2>
     <p>Ein geschüttelter Würfel ist chaotisch: Ein Zehntelmillimeter oder eine Millisekunde Unterschied, und er landet auf einer anderen Seite. Mikrofon und Kamera messen viel gröber. Deshalb verteilen sich die simulierten Würfel fast gleichmäßig, und „20 % für die 4“ heißt: kaum besser als Raten.</p>
     <p>Ob die App trotzdem etwas kann, zeigt nur die Trefferbilanz. Bei 60 Würfen trifft reines Raten im Schnitt 10-mal. Erst ab 16 Treffern wäre das auffällig (unter 5 % Zufallswahrscheinlichkeit). Ein einzelnes „Match“ beweist nichts, das passiert bei jedem sechsten Wurf von selbst.</p>
-    <p class="note">Vereinfacht: Der Becher ist ein Zylinder, die Tiefe im Kamerabild ist geschätzt, die Verzögerung des Mikrofons ist nicht vermessen. Wie leicht der Würfel an der Wand kippt, hängt von der Unterlage ab (Einstellungen) und ist geschätzt, nicht gemessen.</p>
+    <p class="note">Vereinfacht: Der Becher ist ein Zylinder, die Tiefe im Kamerabild ist geschätzt, die Verzögerung des Mikrofons ist nicht vermessen. Von Hand bleiben nur die Einstellungen: Zentimeter kann eine einzelne Kamera ohne Maßstab nicht messen (die App nimmt einen normalen 16-mm-Würfel an), und wie leicht der Würfel an der Wand kippt, hängt von der Unterlage ab und lässt sich aus Bild und Ton nicht zuverlässig ablesen.</p>
   </div>
 </section>
 </div>
@@ -224,7 +235,7 @@ function gauss(){let u=0;while(!u)u=R();return Math.sqrt(-2*Math.log(u))*Math.co
 const TAU=6.283185307179586;
 
 /* ---------- Einstellungen und Bilanz (nur in diesem Browser) ---------- */
-const DEF={D:7.5,H:7,S:1.6,sens:6,N:128,start:2,trip:2};
+const DEF={D:7.5,H:7,S:1.6,sens:6,N:128,Nauto:true,start:2,trip:2};
 const cfg=Object.assign({},DEF);
 try{const s=JSON.parse(localStorage.getItem('wst.cfg.v1')||'{}');for(const k in DEF)if(typeof s[k]==='number'&&isFinite(s[k]))cfg[k]=s[k]}catch(e){}
 function saveCfg(){try{localStorage.setItem('wst.cfg.v1',JSON.stringify(cfg))}catch(e){}}
@@ -369,7 +380,7 @@ function hop(e,t){
   if(!nfInit){aT0=t;hopK=0;nfInit=true}
   if(warm.length<40){if(e>1e-12)warm.push(db);if(warm.length===40){const w=warm.slice().sort((a,b)=>a-b);nf=w[12]}else nf=db}
   else if(e>1e-12)nf+=(db<nf?0.05:(hopK<600?0.004:0.0004))*(db-nf);
-  const thr=nf+(26-2*cfg.sens);
+  const thr=nf+(26-2*cfg.sens)+thrAdj;
   if(warm.length>=40&&d1>thr&&d1>=db&&d1>d2&&d1-Math.min(d2,d3,d4)>4&&tPrev-lastHit>0.025){lastHit=tPrev;onHit(tPrev,d1-nf)}
   d4=d3;d3=d2;d2=d1;d1=db;tPrev=t;
   const lv=warm.length<40?0:clamp((db-nf-4)/30,0,1);
@@ -380,7 +391,7 @@ function envAt(t){if(!hopK)return 0;let k=Math.round((t-aT0)/hopDur);if(k>=hopK)
 function onHit(t,s){
   hits.push({t,s});if(hits.length>800)hits.splice(0,hits.length-800);
   if(st==='shaking'||st==='settling'){if(t>=throwT-0.06)pend.push(t)}
-  else if(st==='ready'){let n=0,first=t;for(let i=hits.length-1;i>=0&&hits[i].t>t-0.5;i--){n++;first=hits[i].t}if(n>=4&&envV>0.3)beginThrow(first-0.05)}
+  else if(st==='ready'){if(dieOpen()){idleHit(t);return}let n=0,first=t;for(let i=hits.length-1;i>=0&&hits[i].t>t-0.5;i--){n++;first=hits[i].t}if(n>=4&&envV>0.3)beginThrow(first-0.05)}
 }
 function shakeBuffer(){
   const L=Math.round(sr*4.6),b=actx.createBuffer(1,L,sr),a=b.getChannelData(0),r=rng((Math.random()*1e9)>>>0);
@@ -399,18 +410,18 @@ function grabCam(T){
   const ph=Math.max(16,Math.round(160*vid.videoHeight/vid.videoWidth));
   if(pc.width!==160||pc.height!==ph){pc.width=160;pc.height=ph;PW=160;PH=ph;luma=new Float32Array(PW*PH);if(cupT)cupT=null}
   pctx.drawImage(vid,0,0,PW,PH);const im=pctx.getImageData(0,0,PW,PH).data;
-  for(let i=0,j=0;i<luma.length;i++,j+=4)luma[i]=0.299*im[j]+0.587*im[j+1]+0.114*im[j+2];
+  let sl=0;for(let i=0,j=0;i<luma.length;i++,j+=4){const v=0.299*im[j]+0.587*im[j+1]+0.114*im[j+2];luma[i]=v;sl+=v}AV.lum=sl/luma.length;
   if(cupT&&actx)track(T-CAMLAT);
 }
-function setCup(box){
+function setCup(box,auto){
   if(!luma){hint('Kamerabild noch nicht bereit.');return}
   const k=PW/vid.videoWidth;let x=Math.round(box.x*k),y=Math.round(box.y*k),w=Math.round(box.w*k),h=Math.round(box.h*k);
   x=clamp(x,0,PW-8);y=clamp(y,0,PH-8);w=clamp(w,8,PW-x);h=clamp(h,8,PH-y);
   const stp=Math.max(1,Math.ceil(Math.max(w,h)/28)),pts=[],vals=[];
   for(let yy=0;yy<h;yy+=stp)for(let xx=0;xx<w;xx+=stp){pts.push(xx,yy);vals.push(luma[(y+yy)*PW+x+xx])}
   const mean=vals.reduce((s,v)=>s+v,0)/vals.length;
-  cupT={x,y,w,h,x0:x,y0:y,pts:Int16Array.from(pts),vals:Float32Array.from(vals,v=>v-mean),mpp:cfg.D/100/w,ok:true,cost:0};
-  camTrack.length=0;hint('Becher-Rahmen gesetzt. Die Simulation folgt jetzt seiner Bewegung.');
+  cupT={x,y,w,h,x0:x,y0:y,pts:Int16Array.from(pts),vals:Float32Array.from(vals,v=>v-mean),mpp:cfg.D/100/w,ok:true,cost:0,auto:!!auto};
+  camTrack.length=0;hint(auto?'Becher erkannt. Die Simulation folgt jetzt seiner Bewegung.':'Becher-Rahmen gesetzt. Die Simulation folgt jetzt seiner Bewegung.');
 }
 function costAt(x,y){const T=cupT,p=T.pts,v=T.vals,n=v.length;let s=0;for(let i=0;i<n;i++)s+=luma[(y+p[2*i+1])*PW+x+p[2*i]];const m=s/n;let c=0;for(let i=0;i<n;i++)c+=Math.abs(luma[(y+p[2*i+1])*PW+x+p[2*i]]-m-v[i]);return c/n}
 function track(t){
@@ -468,10 +479,154 @@ function readPips(){
   return{n:pips.length};
 }
 
+/* ---------- Automatik: Würfel im ganzen Bild finden, Becher-Rahmen selbst setzen ---------- */
+const fcv=document.createElement('canvas'),fctx=fcv.getContext('2d',{willReadFrequently:true});
+let FY=null,FI=null,FM=null,FL=null,FS=null,thrAdj=0,fix=null,lastAL='';
+const AV={hist:[],last:null,lastT:0,lastRun:0,stable:null,stableT:0,seen:null,run:0,missing:0,covered:false,bg:null,pinned:false,lum:128,idle:[],raiseT:0,lowerT:0,nMsg:''};
+const perf={ms:0,ps:0};
+function findDie(){
+  if(!camOn||vid.readyState<2||!vid.videoWidth)return null;
+  const vw=vid.videoWidth,vh=vid.videoHeight,k=Math.min(1,800/Math.max(vw,vh)),W=Math.round(vw*k),H=Math.round(vh*k),N=W*H,W1=W+1;
+  if(fcv.width!==W||fcv.height!==H||!FY){fcv.width=W;fcv.height=H;FY=new Float32Array(N);FI=new Float64Array(W1*(H+1));FM=new Uint8Array(N);FL=new Int32Array(N);FS=new Int32Array(N)}
+  fctx.drawImage(vid,0,0,W,H);const im=fctx.getImageData(0,0,W,H).data;
+  for(let i=0,j=0;i<N;i++,j+=4)FY[i]=0.299*im[j]+0.587*im[j+1]+0.114*im[j+2];
+  for(let y=0;y<H;y++){let row=0;for(let x=0;x<W;x++){row+=FY[y*W+x];FI[(y+1)*W1+x+1]=FI[y*W1+x+1]+row}}
+  /* Kandidat für ein Auge: deutlich dunkler als die Umgebung */
+  const r=Math.max(6,Math.round(Math.max(W,H)/12));
+  for(let y=0;y<H;y++){const y0=Math.max(0,y-r),y1=Math.min(H,y+r+1);for(let x=0;x<W;x++){const x0=Math.max(0,x-r),x1=Math.min(W,x+r+1);
+    FM[y*W+x]=FY[y*W+x]*(y1-y0)*(x1-x0)<0.72*(FI[y1*W1+x1]-FI[y0*W1+x1]-FI[y1*W1+x0]+FI[y0*W1+x0])?1:0}}
+  FL.fill(0);let id=0;const amax=N*0.004,comps=[];
+  for(let s=0;s<N;s++){if(!FM[s]||FL[s])continue;id++;let sp=0,cnt=0,sx=0,sy=0,sv=0,x0=W,x1=0,y0=H,y1=0,edge=false;FS[sp++]=s;FL[s]=id;
+    while(sp){const i=FS[--sp],x=i%W,y=(i-x)/W;cnt++;sx+=x;sy+=y;sv+=FY[i];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      if(x===0||y===0||x===W-1||y===H-1)edge=true;
+      if(x>0&&FM[i-1]&&!FL[i-1]){FL[i-1]=id;FS[sp++]=i-1}if(x<W-1&&FM[i+1]&&!FL[i+1]){FL[i+1]=id;FS[sp++]=i+1}
+      if(y>0&&FM[i-W]&&!FL[i-W]){FL[i-W]=id;FS[sp++]=i-W}if(y<H-1&&FM[i+W]&&!FL[i+W]){FL[i+W]=id;FS[sp++]=i+W}}
+    if(edge||cnt<5||cnt>amax)continue;
+    const bw=x1-x0+1,bh=y1-y0+1;if(Math.max(bw,bh)>2.6*Math.min(bw,bh)||cnt<0.4*bw*bh)continue;
+    comps.push({x:sx/cnt,y:sy/cnt,rx:bw/2,ry:bh/2,a:cnt,v:sv/cnt,d:2*Math.sqrt(cnt/Math.PI)});
+    if(comps.length>700)return null}
+  /* ein echtes Auge hat ringsum helle Würfelfläche */
+  const pips=[],smp=[];
+  for(const c of comps){smp.length=0;
+    for(const f of[1.7,2.4])for(let a=0;a<16;a++){const t=a*TAU/16,x=Math.round(c.x+Math.cos(t)*(c.rx+0.5)*f),y=Math.round(c.y+Math.sin(t)*(c.ry+0.5)*f);if(x>=0&&y>=0&&x<W&&y<H)smp.push(FY[y*W+x])}
+    if(smp.length<24)continue;smp.sort((a,b)=>a-b);const med=smp[smp.length>>1],q25=smp[smp.length>>2];c.q25=q25;c.med=med;c.q75=smp[(smp.length*3)>>2];
+    if(q25-c.v<Math.max(30,0.22*med))continue;c.ring=c.q75;pips.push(c)}
+  AV.dbgC=comps;AV.dbgK=k;
+  if(!pips.length)return null;
+  /* nahe, ähnlich große Augen gehören zu einem Würfel */
+  const n=pips.length,par=pips.map((_,i)=>i),fd=i=>{while(par[i]!==i)i=par[i]=par[par[i]];return i};
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const a=pips[i],b=pips[j],dm=Math.max(a.d,b.d);if(dm>2.6*Math.min(a.d,b.d))continue;if(Math.hypot(a.x-b.x,a.y-b.y)<=5.5*dm)par[fd(i)]=fd(j)}
+  const groups=new Map();for(let i=0;i<n;i++){const g=fd(i);if(!groups.has(g))groups.set(g,[]);groups.get(g).push(pips[i])}
+  /* eine einzelne „1“ nur, wenn ringsum eine Würfelkante kommt – nicht ein Fleck auf großer heller Fläche */
+  const edged=v=>{const thr=v.ring-Math.max(20,0.12*v.ring);let hit=0;
+    for(let a=0;a<8;a++){const cs=Math.cos(a*TAU/8),sn=Math.sin(a*TAU/8);
+      for(let q=0.9*v.d;q<=3*v.d;q+=1){const x=Math.round(v.x+cs*q),y=Math.round(v.y+sn*q);if(x<0||y<0||x>=W||y>=H)break;if(FY[y*W+x]<thr){hit++;break}}}
+    return hit>=5};
+  const prev=AV.stable||AV.seen;let best=null;
+  for(const g of groups.values()){
+    if(g.length>18)continue;
+    /* Seitenflächen sind dunkler als die Oberseite: nach Helligkeit trennen */
+    const srt=g.slice().sort((a,b)=>b.ring-a.ring),parts=[];let cur=[srt[0]];
+    for(let i=1;i<srt.length;i++){if(srt[i-1].ring-srt[i].ring>Math.max(12,0.07*srt[0].ring)){parts.push(cur);cur=[]}cur.push(srt[i])}parts.push(cur);
+    const cands=[];
+    for(const f0 of parts){const md=f0.map(p=>p.a).sort((a,b)=>a-b)[f0.length>>1],v=validFace(f0.filter(p=>p.a>=md*0.4&&p.a<=md*2.5));if(v&&v.d>=(v.n===1?5:4)&&(v.n>1||edged(v)))cands.push(v)}
+    if(!cands.length)continue;
+    /* die hellste gültige Fläche; liegt eine andere klar darüber, ist die die Oberseite */
+    let c=cands[0];for(const o of cands)if(o.y<c.y-0.6*c.face)c=o;
+    c.score=c.n*4+c.ring/12-25*Math.hypot(c.x/W-0.5,c.y/H-0.5)+(prev&&Math.hypot(c.x/k-prev.x,c.y/k-prev.y)<prev.face?60:0);
+    if(!best||c.score>best.score)best=c}
+  if(!best)return null;
+  return{n:best.n,x:best.x/k,y:best.y/k,d:best.d/k,face:best.face/k,ring:best.ring,pts:best.pts.map(([x,y])=>[x/k,y/k])};
+}
+function validFace(f){
+  const n=f.length;if(n<1||n>6)return null;
+  let cx=0,cy=0,dm=0,rg=0,lo=Infinity,hi=0;for(const p of f){cx+=p.x;cy+=p.y;dm+=p.d;rg+=p.ring;lo=Math.min(lo,p.d);hi=Math.max(hi,p.d)}cx/=n;cy/=n;dm/=n;rg/=n;
+  if(hi>1.9*lo)return null;
+  let mx=0;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)mx=Math.max(mx,Math.hypot(f[i].x-f[j].x,f[i].y-f[j].y));
+  if(n>=2&&(mx<1.6*dm||mx>7*dm))return null;
+  if(n>=3){/* Würfelmuster sind punktsymmetrisch, 3 und 5 haben ein Auge in der Mitte */
+    for(const p of f){const qx=2*cx-p.x,qy=2*cy-p.y;if(!f.some(q=>Math.hypot(q.x-qx,q.y-qy)<=0.7*dm))return null}
+    const mid=f.filter(p=>Math.hypot(p.x-cx,p.y-cy)<=0.5*dm).length;if((n===3||n===5)!==(mid===1))return null}
+  if(n===1&&Math.max(f[0].rx,f[0].ry)>1.8*Math.min(f[0].rx,f[0].ry))return null;
+  return{n,x:cx,y:cy,d:dm,ring:rg,face:n===1?4*dm:mx/0.72,pts:f.map(p=>[p.x,p.y])};
+}
+function autoVision(){
+  const now=performance.now();if(now-AV.lastRun<140)return;AV.lastRun=now;
+  if(st!=='ready'&&st!=='result')return;
+  const d=findDie();AV.last=d;AV.lastT=now;
+  const h=AV.hist;h.push(d);if(h.length>5)h.shift();
+  const away=d&&AV.seen&&!AV.covered&&Math.hypot(d.x-AV.seen.x,d.y-AV.seen.y)>1.5*AV.seen.face;
+  if(!d||away){AV.run=0;AV.missing++;
+    if(st==='ready'&&AV.seen&&!AV.covered&&AV.missing>=3&&now-AV.seen.t<5000){AV.covered=true;AV.stable=null;onCovered(AV.seen)}
+    if(!d)return}
+  else AV.missing=0;
+  /* stabil = mindestens 3 der letzten 5 Lesungen sagen dasselbe an derselben Stelle */
+  const votes=h.reduce((s,e)=>s+(e&&e.n===d.n&&Math.hypot(e.x-d.x,e.y-d.y)<0.5*d.face?1:0),0);
+  if(votes<3)return;
+  AV.run=AV.stable&&AV.stable.n===d.n&&Math.hypot(AV.stable.x-d.x,AV.stable.y-d.y)<0.5*d.face?AV.run+1:1;
+  AV.stable=d;AV.stableT=now;AV.seen=Object.assign({t:now},d);AV.covered=false;AV.missing=0;if(luma)AV.bg=luma.slice();
+  if(st==='ready'&&!AV.pinned&&d.n!==cfg.start){setStart(d.n);renderPred();hint(`Würfel erkannt: Die ${d.n} liegt oben.`)}
+  else if(st==='result'&&res&&!res.recorded&&!res.demo&&AV.run>=4)recordTruth(d.n,true);
+}
+function onCovered(d){
+  if(cupT&&!cupT.auto)return;
+  if(!regionChanged(d))return;
+  const b=autoCupBox(d);if(b)setCup(b,true);
+}
+function regionChanged(d){
+  if(!AV.bg||!luma||AV.bg.length!==luma.length)return true;
+  const k=PW/vid.videoWidth,cx=d.x*k,cy=d.y*k,r=Math.max(3,d.face*k*1.2);let s=0,n=0;
+  for(let y=Math.max(0,Math.round(cy-r));y<=Math.min(PH-1,Math.round(cy+r));y++)for(let x=Math.max(0,Math.round(cx-r));x<=Math.min(PW-1,Math.round(cx+r));x++){s+=Math.abs(luma[y*PW+x]-AV.bg[y*PW+x]);n++}
+  return n>0&&s/n>12;
+}
+function autoCupBox(d){
+  const vw=vid.videoWidth,vh=vid.videoHeight,D=cfg.D*d.face/cfg.S,w=Math.min(D,vw*0.9),h=Math.min(D,vh*0.9);
+  if(w<24||h<24)return null;
+  return{x:clamp(d.x-w/2,0,vw-w),y:clamp(d.y-0.75*h,0,vh-h),w,h};
+}
+/* Mikrofon regelt sich selbst: Klappern bei offen liegendem Würfel = Störgeräusch */
+function dieOpen(){return!!(camOn&&AV.stable&&performance.now()-AV.stableT<450)}
+function idleHit(t){
+  AV.idle.push(t);while(AV.idle.length&&AV.idle[0]<t-8)AV.idle.shift();
+  if(AV.idle.length>=6&&thrAdj<12){thrAdj+=2;AV.idle.length=0;AV.raiseT=t;hint('Klappern, obwohl der Würfel offen daliegt: Das Mikrofon hört jetzt etwas unempfindlicher hin.')}
+}
+function autoSens(T){
+  if(st==='shaking'&&cupT&&cupT.ok&&camTrack.length>4&&T-AV.lowerT>0.6){
+    const a=camTrack,e=a[a.length-1];let len=0;for(let i=a.length-1;i>0&&a[i-1].t>e.t-0.6;i--)len+=Math.hypot(a[i].x-a[i-1].x,a[i].z-a[i-1].z);
+    let hc=0;for(let i=hits.length-1;i>=0&&hits[i].t>=throwT;i--)hc++;
+    if(T-throwT>1.5&&hc/(T-throwT)<4&&len/0.6>0.15&&thrAdj>-6){thrAdj-=1;AV.lowerT=T}}
+  if(thrAdj>0&&T-AV.raiseT>20){thrAdj-=1;AV.raiseT=T}
+  if(thrAdj<0&&st!=='shaking'&&T-AV.lowerT>30){thrAdj+=1;AV.lowerT=T}
+}
+/* Anzahl simulierter Würfel nach Rechenleistung */
+function autoN(){
+  if(!cfg.Nauto||perf.ps<4000)return;
+  const load=480*cfg.N*(perf.ms/perf.ps)/1000;let N=cfg.N;
+  if(lagWarn||load>0.55)N=Math.max(64,cfg.N/2);else if(load<0.15&&cfg.N<256)N=cfg.N*2;
+  if(N!==cfg.N){AV.nMsg=N<cfg.N?`Gerät ausgelastet: ab jetzt ${N} Würfel`:`Gerät schnell genug: ab jetzt ${N} Würfel`;cfg.N=N;saveCfg()}
+  perf.ms=0;perf.ps=0;
+}
+function autoItems(){
+  const now=performance.now(),L=[],fresh=AV.last&&now-AV.lastT<600;
+  if(!camOn)L.push(['','Kamera',micOn?'aus – die App arbeitet nur mit Ton, Startzahl bitte antippen':'startet mit „Starten“']);
+  else{
+    const l=AV.lum;L.push(l<45?['warn','Licht','zu dunkel – mehr Licht']:l>225?['warn','Licht','sehr hell – Gegenlicht vermeiden']:['ok','Licht','reicht']);
+    L.push(st==='shaking'||st==='settling'?['ok','Würfel','unter dem Becher']
+      :st==='result'?(res&&res.recorded?['ok','Würfel',`Ergebnis gelesen: ${res.actual}`]:fresh?['ok','Würfel',`lese das Ergebnis … ${AV.last.n}?`]:['','Würfel','Becher hochheben, dann liest die Kamera das Ergebnis'])
+      :AV.covered?['ok','Würfel',`unter dem Becher, Start ${cfg.start}`]
+      :fresh&&AV.stable?['ok','Würfel',AV.pinned&&AV.stable.n!==cfg.start?`Kamera sieht ${AV.stable.n}, du hast ${cfg.start} gesetzt`:`erkannt: ${AV.stable.n} oben`]
+      :fresh?['ok','Würfel',`lese die Augen … ${AV.last.n}?`]
+      :['warn','Würfel','nicht im Bild – sichtbar hinlegen, Kamera schräg von oben']);
+    L.push(cupT?(cupT.ok?['ok','Becher',cupT.auto?'automatisch erkannt, folgt der Bewegung':'Rahmen von Hand, folgt der Bewegung']:['warn','Becher','aus dem Blick verloren']):['','Becher','wird erkannt, sobald er über dem Würfel steht'])}
+  L.push(!micOn?['','Mikrofon',demoOn?'Demo-Ton':'aus']:thrAdj>0?['warn','Mikrofon',`Störgeräusche – ${thrAdj} dB unempfindlicher`]:thrAdj<0?['ok','Mikrofon',`leise Klacker – ${-thrAdj} dB empfindlicher`]:['ok','Mikrofon','Schwelle passt']);
+  L.push([lagWarn?'warn':'ok','Rechnen',AV.nMsg||`${cfg.N} Würfel${cfg.Nauto?', passt sich an':''}`]);
+  return L;
+}
+
 /* ---------- Kamera-Overlay: Rahmen ziehen ---------- */
 function vmap(){const r=ov.getBoundingClientRect(),vw=vid.videoWidth||1,vh=vid.videoHeight||1,s=Math.max(r.width/vw,r.height/vh);return{s,ox:(r.width-vw*s)/2,oy:(r.height-vh*s)/2,vw,vh}}
 const toV=(m,x,y)=>[(x-m.ox)/m.s,(y-m.oy)/m.s],toD=(m,x,y)=>[x*m.s+m.ox,y*m.s+m.oy];
-ov.addEventListener('pointerdown',e=>{if(!camOn)return;const r=ov.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;drag={x0:x,y0:y,x1:x,y1:y};ov.setPointerCapture(e.pointerId);e.preventDefault()});
+ov.addEventListener('pointerdown',e=>{if(!camOn||!$('manualBox').open)return;const r=ov.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;drag={x0:x,y0:y,x1:x,y1:y};ov.setPointerCapture(e.pointerId);e.preventDefault()});
 ov.addEventListener('pointermove',e=>{if(!drag)return;const r=ov.getBoundingClientRect();drag.x1=e.clientX-r.left;drag.y1=e.clientY-r.top});
 ov.addEventListener('pointerup',()=>{if(!drag)return;const d=drag;drag=null;const m=vmap();
   let[a,b]=toV(m,Math.min(d.x0,d.x1),Math.min(d.y0,d.y1)),[c,f]=toV(m,Math.max(d.x0,d.x1),Math.max(d.y0,d.y1));
@@ -484,7 +639,11 @@ function drawOv(){
   const[W,H,dp]=fit(ov),g=ov.getContext('2d');g.setTransform(dp,0,0,dp,0,0);g.clearRect(0,0,W,H);
   if(!camOn||!vid.videoWidth)return;
   const m=vmap();g.lineWidth=2;
-  if(cupT){const k=m.vw/PW,[x,y]=toD(m,cupT.x*k,cupT.y*k),col=cupT.ok?'#3fcaa6':'#ff5d63';g.strokeStyle=col;g.strokeRect(x,y,cupT.w*k*m.s,cupT.h*k*m.s);tag(g,x,Math.max(22,y),cupT.ok?'Becher':'Becher verloren',col)}
+  if(cupT){const k=m.vw/PW,[x,y]=toD(m,cupT.x*k,cupT.y*k),col=cupT.ok?'#3fcaa6':'#ff5d63';g.strokeStyle=col;g.strokeRect(x,y,cupT.w*k*m.s,cupT.h*k*m.s);tag(g,x,Math.max(22,y),cupT.ok?(cupT.auto?'Becher (automatisch)':'Becher'):'Becher verloren',col)}
+  if(!dieBox&&st!=='shaking'&&st!=='settling'){const d=AV.last&&performance.now()-AV.lastT<500?AV.last:null;
+    if(d){const[x,y]=toD(m,d.x,d.y),s=d.face*m.s*0.62;g.strokeStyle='#3fcaa6';g.strokeRect(x-s,y-s,2*s,2*s);tag(g,x-s,Math.max(22,y-s),`Würfel: ${d.n}`,'#3fcaa6');
+      g.lineWidth=1.5;for(const[px,py]of d.pts){const[a,b]=toD(m,px,py);g.beginPath();g.arc(a,b,Math.max(3,d.d*m.s*0.75),0,TAU);g.stroke()}g.lineWidth=2}
+    else if(AV.covered&&AV.seen&&st==='ready'){const d=AV.seen,[x,y]=toD(m,d.x,d.y),s=d.face*m.s*0.62;g.setLineDash([4,4]);g.strokeStyle='#fffcf5';g.strokeRect(x-s,y-s,2*s,2*s);g.setLineDash([]);tag(g,x-s,Math.max(22,y-s),'Würfel unter dem Becher','#fffcf5')}}
   if(dieBox){const[x,y]=toD(m,dieBox.x,dieBox.y);g.setLineDash([6,5]);g.strokeStyle='#fffcf5';g.strokeRect(x,y,dieBox.w*m.s,dieBox.h*m.s);g.setLineDash([]);tag(g,x,Math.max(22,y),'Würfel','#fffcf5')}
   if(drag){g.setLineDash([4,4]);g.strokeStyle=boxMode==='cup'?'#3fcaa6':'#fffcf5';g.strokeRect(Math.min(drag.x0,drag.x1),Math.min(drag.y0,drag.y1),Math.abs(drag.x1-drag.x0),Math.abs(drag.y1-drag.y0));g.setLineDash([])}
   if(pipShow&&performance.now()/1000<pipShow.until){g.strokeStyle='#ff5d63';g.lineWidth=2.5;for(const[px,py]of pipShow.pts){const[x,y]=toD(m,px,py);g.beginPath();g.arc(x,y,Math.max(6,pipShow.r*m.s*1.4),0,TAU);g.stroke()}}
@@ -498,6 +657,8 @@ const TOL=0.04,LMISS=Math.log(0.4),LFALSE=Math.log(0.7);
 function toReady(){st='ready';resetEnsemble(cfg.start);quietT=0;renderTruth();renderPred()}
 function beginThrow(t){
   if(st!=='ready')return;
+  fix=null;AV.pinned=false;AV.hist.length=0;AV.run=0;perf.ms=0;perf.ps=0;
+  if(camOn&&AV.seen&&!AV.covered&&(!cupT||cupT.auto)&&performance.now()-AV.seen.t<5000){AV.covered=true;AV.stable=null;const b=autoCupBox(AV.seen);if(b)setCup(b,true)}
   resetEnsemble(cfg.start);
   throwT=t;simT=t-0.05;pend=hits.filter(h=>h.t>=t-0.06).map(h=>h.t);nReal=0;nRes=0;lagWarn=false;
   demoThrow=demoOn&&!micOn;res=null;
@@ -510,13 +671,14 @@ function advanceSim(target,t0){
   if(target-simT>0.6){simT=target-0.6;lagWarn=true}
   let n=0;
   while(simT+DT<=target){
-    const t=simT+DT,tr=cupT?trackAt(t):null;
+    const t=simT+DT,tr=cupT&&st==='shaking'?trackAt(t):null;/* still = Becher steht; Hochheben bewegt die Simulation nicht mehr */
     drive.track=!!tr;if(tr){drive.vx=tr.vx;drive.vz=tr.vz;drive.cx=tr.x-org.x;drive.cz=tr.z-org.z}
     drive.env=st==='settling'?0:envAt(t);
     for(let i=0;i<P.length;i++)stepP(P[i],t);
     simT=t;
     if((++n&7)===0&&performance.now()-t0>12)break;
   }
+  perf.ms+=performance.now()-t0;perf.ps+=n*P.length;
 }
 function evalHits(){
   while(pend.length&&pend[0]<simT-TOL){
@@ -559,14 +721,18 @@ function finalize(){
   for(const d of P){const f=topFace(d);dist[f-1]+=d.wt;raw[f-1]+=1/P.length}
   let k=0;for(let i=1;i<6;i++)if(dist[i]>dist[k])k=i;
   res={dist,raw,pred:k+1,p:dist[k],ess,hits:nReal,start:cfg.start,demo:demoThrow,recorded:false,dur:Math.max(0,simT-throwT)};
-  st='result';closeSpan(simT);renderPred();renderTruth();
+  st='result';closeSpan(simT);AV.hist.length=0;AV.run=0;AV.last=null;autoN();renderPred();renderTruth();
 }
-function recordTruth(n){
+function recordTruth(n,auto){
+  if(st==='ready'&&fix&&!auto){/* Korrektur des automatisch eingetragenen Wurfs */
+    const o=log[fix.i];if(o&&o.actual!==n){o.actual=n;o.pa=+fix.dist[n-1].toFixed(4);saveLog();renderScore()}
+    if(res===fix.res)res.actual=n;fix=null;AV.pinned=true;setStart(n);renderPred();renderTruth();
+    $('truthMsg').textContent=`Korrigiert: Die ${n} lag oben.`;return}
   if(st!=='result'||!res)return;
   res.actual=n;
-  if(!res.demo&&!res.recorded){log.push({ts:Date.now(),start:res.start,pred:res.pred,pp:+res.p.toFixed(4),pa:+res.dist[n-1].toFixed(4),actual:n,hits:res.hits});saveLog();res.recorded=true;renderScore()}
+  if(!res.demo&&!res.recorded){log.push({ts:Date.now(),start:res.start,pred:res.pred,pp:+res.p.toFixed(4),pa:+res.dist[n-1].toFixed(4),actual:n,hits:res.hits,auto:!!auto});saveLog();res.recorded=true;renderScore();fix=auto?{i:log.length-1,dist:res.dist,res}:null}
   setStart(n);toReady();
-  $('truthMsg').textContent=res.demo?'Demo-Wurf – zählt nicht zur Bilanz.':`Eingetragen. Die ${n} liegt jetzt oben – bereit für den nächsten Wurf.`;
+  $('truthMsg').textContent=res.demo?'Demo-Wurf – zählt nicht zur Bilanz.':auto?`Von der Kamera erkannt und eingetragen: ${n}. Falsch? Tipp die richtige Zahl an.`:`Eingetragen. Die ${n} liegt jetzt oben – bereit für den nächsten Wurf.`;
 }
 function setStart(n){cfg.start=n;saveCfg();for(const b of $('startFaces').children)b.setAttribute('aria-pressed',String(+b.dataset.n===n));if(st==='ready'||st==='off')resetEnsemble(n)}
 
@@ -579,22 +745,20 @@ function errText(e){const n=e&&e.name;
 function showErr(t){const el=$('err');el.textContent=t;el.hidden=false}
 function hint(t){$('hint').textContent=t;hintUntil=performance.now()+5000}
 let hintUntil=0;
-async function startLive(useCam){
+async function startLive(){
   $('err').hidden=true;
   if(!window.isSecureContext){showErr('Kamera und Mikrofon gehen nur über https:// oder als lokale Datei.');return}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showErr('Dieser Browser gibt keinen Zugriff auf Kamera oder Mikrofon.');return}
   const ac={echoCancellation:false,noiseSuppression:false,autoGainControl:false};let s;
-  try{s=await navigator.mediaDevices.getUserMedia({audio:ac,video:useCam?{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}}:false})}
-  catch(e){
-    if(useCam&&e&&(e.name==='NotFoundError'||e.name==='OverconstrainedError'||e.name==='NotReadableError')){try{s=await navigator.mediaDevices.getUserMedia({audio:ac})}catch(e2){showErr(errText(e2));return}}
-    else{showErr(errText(e));return}
-  }
+  try{s=await navigator.mediaDevices.getUserMedia({audio:ac,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}}})}
+  catch(e){/* ohne Kamera geht es mit Ton allein weiter */
+    try{s=await navigator.mediaDevices.getUserMedia({audio:ac})}catch(e2){showErr(errText(e2));return}}
   try{await ensureAudio()}catch(e){showErr('Audio-Verarbeitung startet nicht: '+e.message);return}
   micStream=new MediaStream(s.getAudioTracks());actx.createMediaStreamSource(micStream).connect(tap);micOn=true;demoOn=false;
   const vt=s.getVideoTracks();
   if(vt.length){camStream=new MediaStream(vt);vid.srcObject=camStream;camOn=true;try{await vid.play()}catch(e){}}
   $('startBox').hidden=true;$('camInfo').textContent=camOn?'Kamera + Mikrofon':'nur Mikrofon';
-  hint(camOn?'Zieh einen Rahmen um den Becher, dann folgt die Simulation seiner Bewegung.':'Läuft nur mit Ton. Schüttel einfach los.');
+  hint(camOn?'Leg den Würfel sichtbar ins Bild. Startzahl und Becher erkennt die App selbst.':'Keine Kamera: Die App arbeitet nur mit Ton. Startzahl bitte antippen, dann schütteln.');
   toReady();
   try{if(navigator.wakeLock)wakeLock=await navigator.wakeLock.request('screen')}catch(e){}
 }
@@ -609,7 +773,7 @@ async function startDemo(){
 async function flipCam(){
   if(!camOn){hint('Erst die Kamera starten.');return}
   facing=facing==='environment'?'user':'environment';
-  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}}});camStream.getTracks().forEach(t=>t.stop());camStream=s;vid.srcObject=s;await vid.play().catch(()=>{});cupT=null;dieBox=null;camTrack.length=0}
+  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}}});camStream.getTracks().forEach(t=>t.stop());camStream=s;vid.srcObject=s;await vid.play().catch(()=>{});cupT=null;dieBox=null;camTrack.length=0;AV.hist.length=0;AV.stable=null;AV.seen=null;AV.covered=false;AV.bg=null}
   catch(e){hint(errText(e))}
 }
 
@@ -695,25 +859,26 @@ function ui(T){
   const d=P[disp],f1=d&&(nReal+d.nC)?2*d.nM/(nReal+d.nC):0,running=st==='shaking'||st==='settling'||st==='result';
   $('meta').innerHTML=running?`<span>Kontakte bester Würfel <b>${d?d.nC:0}</b></span><span>Treffer im Ton <b>${nReal}</b></span><span>Übereinstimmung <b>${pct(f1)}</b></span><span>wirksame Würfel <b>${fmt(st==='result'&&res?res.ess:ess,0)} / ${P.length}</b></span><span>Antrieb <b>${drive.track?'Kamera + Ton':'Ton'} · ×${fmt(gainA,2)}</b></span>`
     :`<span>Becher-Tracking <b>${cupT?(cupT.ok?'an':'verloren'):'aus'}</b></span><span>Startseite <b>${cfg.start}</b></span><span>Becher <b>${fmt(cfg.D,1)} × ${fmt(cfg.H,1)} cm</b></span>`;
-  $('simInfo').textContent=`${P.length} Würfel · 480 Schritte/s${lagWarn?' · Gerät zu langsam, weniger Würfel einstellen':''}`;
+  $('simInfo').textContent=`${P.length} Würfel · 480 Schritte/s${lagWarn?(cfg.Nauto?' · Gerät ausgelastet, nächster Wurf mit weniger Würfeln':' · Gerät zu langsam, weniger Würfel einstellen'):''}`;
+  const aHtml=autoItems().map(([c,a,b])=>`<li class="${c}"><i></i><b>${a}</b><span>${b}</span></li>`).join('');if(aHtml!==lastAL){lastAL=aHtml;$('autoList').innerHTML=aHtml}
   const recent=hits.filter(h=>h.t>T-6).length;
   $('tlf').innerHTML=`<span>Treffer in 6 s <b>${recent}</b></span><span>Pegel <b>${pct(envV)}</b></span><span>Neu verteilt <b>${nRes}×</b></span>${cupT?`<span>Becher-Abweichung <b>${fmt(cupT.cost,0)}</b></span>`:''}`;
-  if(now>hintUntil){const t=st==='ready'?(camOn&&!cupT?'Tipp: Zieh einen Rahmen um den Becher. Dann schütteln.':'Bereit. Schüttel los – die App startet von selbst.'):st==='shaking'?`Schüttelt … ${nReal+pend.length} Treffer gehört`:st==='settling'?'Still – die simulierten Würfel rollen aus …':st==='result'?(res&&res.demo?'Demo fertig. Nochmal: „Demo-Wurf“.':'Heb den Becher hoch und trag ein, was oben liegt.'):'';$('hint').textContent=t}
+  if(now>hintUntil){const fresh=AV.last&&now-AV.lastT<600,t=st==='ready'?(!camOn?'Bereit. Schüttel los – die App startet von selbst.':AV.covered?'Becher steht drauf. Schüttel los – die App startet von selbst.':fresh&&AV.stable?`Erkannt: Die ${cfg.start} liegt oben. Becher drüber und schütteln.`:fresh?'Würfel gefunden, lese die Augen …':'Leg den Würfel sichtbar ins Bild, Kamera schräg von oben.'):st==='shaking'?`Schüttelt … ${nReal+pend.length} Treffer gehört`:st==='settling'?'Still – die simulierten Würfel rollen aus …':st==='result'?(res&&res.demo?'Demo fertig. Nochmal: „Demo-Wurf“.':camOn?'Heb den Becher hoch – die Kamera liest das Ergebnis selbst.':'Heb den Becher hoch und trag ein, was oben liegt.'):'';$('hint').textContent=t}
   $('bGo').disabled=st!=='ready';$('bStop').disabled=st!=='shaking';$('bReset').disabled=st==='off';
   $('bReadStart').disabled=!camOn;$('bReadEnd').disabled=!camOn||st!=='result';$('bFlip').disabled=!camOn;
 }
 function renderPred(){
   const el=$('pred');
   if(st==='shaking'||st==='settling'){el.innerHTML=`<div>${dieSVG(cfg.start,'xl')}</div><div><p class="kick">Wurf läuft</p><h2>Tipp kommt, wenn es still wird</h2><p>Die simulierten Würfel klappern mit. Hör auf zu schütteln, dann rollen sie aus.</p></div>`;return}
-  if(!res){el.innerHTML=`<div>${dieSVG(cfg.start,'xl')}</div><div><p class="kick">Noch kein Tipp</p><h2>Leg die ${cfg.start} nach oben</h2><p>Becher drüber, schütteln, stoppen. Dann rollen die simulierten Würfel aus und die App gibt ihren Tipp ab.</p></div>`;return}
+  if(!res){el.innerHTML=`<div>${dieSVG(cfg.start,'xl')}</div><div><p class="kick">Noch kein Tipp</p><h2>Start: Die ${cfg.start} liegt oben</h2><p>${camOn?'Die Kamera liest die Startzahl selbst. ':''}Becher drüber, schütteln, aufhören. Dann rollen die simulierten Würfel aus und die App gibt ihren Tipp ab.</p></div>`;return}
   const v=res.p<0.25?'Kaum besser als Raten.':res.p<0.4?'Leichte Tendenz – laut Modell.':'Deutliche Tendenz – laut Modell.',se=Math.sqrt(res.p*(1-res.p)/Math.max(1,res.ess));
   el.innerHTML=`<div>${dieSVG(res.pred,'xl')}</div><div><p class="kick">${res.actual?(res.actual===res.pred?'Letzter Wurf: Treffer':`Letzter Wurf: daneben, oben lag die ${res.actual}`):res.demo?'Demo-Tipp':'Tipp der App'}</p><h2>Die ${res.pred} liegt oben</h2><p class="pp"><b>${pct(res.p)}</b> · Raten wäre 16,7 %</p><p>${v} Unsicherheit ± ${fmt(se*100,0)} Punkte. Ohne Ton-Abgleich: ${pct(res.raw[res.pred-1])}. ${res.hits} Aufschläge gehört, ${fmt(res.dur,1)} s geschüttelt.</p></div>`;
 }
 function renderTruth(){
-  const on=st==='result'&&res&&!res.recorded;
-  for(const b of $('truthFaces').children){b.disabled=!on||(res&&res.demo);b.classList.remove('sug')}
+  const on=(st==='result'&&res&&!res.recorded)||(st==='ready'&&!!fix);
+  for(const b of $('truthFaces').children){b.disabled=!on||!!(res&&res.demo);b.classList.toggle('sug',!!(fix&&st==='ready'&&res&&+b.dataset.n===res.actual))}
   $('bSkip').disabled=st!=='result';
-  if(st==='result')$('truthMsg').textContent=res&&res.demo?'Demo-Wurf – es gibt keinen echten Würfel. Zählt nicht zur Bilanz.':'Tipp auf die Augenzahl, die wirklich oben liegt.';
+  if(st==='result')$('truthMsg').textContent=res&&res.demo?'Demo-Wurf – es gibt keinen echten Würfel. Zählt nicht zur Bilanz.':camOn?'Die Kamera liest das Ergebnis, sobald du den Becher hochhebst. Du kannst auch selbst antippen.':'Tipp auf die Augenzahl, die wirklich oben liegt.';
   else if(st==='shaking'||st==='settling')$('truthMsg').textContent='';
 }
 function tail(n,k,p){if(k<=0)return 1;let pm=Math.pow(1-p,n),s=0;for(let i=0;i<=n;i++){if(i>=k)s+=pm;pm*=(n-i)/(i+1)*p/(1-p)}return Math.min(1,s)}
@@ -721,7 +886,7 @@ function critK(n){for(let k=0;k<=n;k++)if(tail(n,k,1/6)<=0.05)return k;return n+
 function renderScore(){
   const n=log.length,k=log.filter(o=>o.pred===o.actual).length;
   $('scoreBig').textContent=`${k} von ${n}`;
-  if(!n){$('scoreTxt').textContent='Noch keine Würfe eingetragen. Nach jedem Wurf trägst du ein, was wirklich oben lag.'}
+  if(!n){$('scoreTxt').textContent='Noch keine Würfe eingetragen. Nach jedem Wurf trägt die Kamera ein, was wirklich oben lag (oder du tippst es an).'}
   else{const crit=critK(n),p=tail(n,k,1/6),mpa=log.reduce((s,o)=>s+o.pa,0)/n;
     $('scoreTxt').textContent=`Raten trifft im Schnitt ${fmt(n/6,1)}-mal. `+(crit>n?'Für eine Aussage sind es noch zu wenige Würfe. ':k>=crit?`Auffällig: So viele Treffer schafft Raten nur mit ${pct(p,1)} Wahrscheinlichkeit. `:`Kein Hinweis auf Können – ab ${crit} Treffern wäre es auffällig (unter 5 % Zufall). `)+`Dem echten Ergebnis gab die App im Schnitt ${pct(mpa,1)}, Raten gibt 16,7 %.`}
   $('hist').innerHTML=log.slice(-12).reverse().map((o,i)=>`<li><span>Wurf ${n-i}</span>${dieSVG(o.pred,'sm')}<span>Tipp ${o.pred} · ${pct(o.pp)}</span><span>echt ${o.actual}</span><b class="${o.pred===o.actual?'ok':'no'}">${o.pred===o.actual?'Treffer':'daneben'}</b></li>`).join('');
@@ -731,7 +896,8 @@ function renderScore(){
 function loop(){
   requestAnimationFrame(loop);
   const T=actx?actx.currentTime:0;
-  if(camOn)grabCam(T);
+  if(camOn){grabCam(T);autoVision()}
+  if(micOn)autoSens(T);
   if(st==='shaking'||st==='settling'){
     advanceSim(T-LAG,performance.now());evalHits();ess=normW();
     if(st==='shaking'){adaptGain();if(ess<P.length*0.5){resample();ess=normW()}}
@@ -742,25 +908,27 @@ function loop(){
 }
 
 /* ---------- Bedienung ---------- */
-faceButtons($('startFaces'),n=>{if(st==='shaking'||st==='settling'){hint('Während des Wurfs nicht änderbar.');return}if(st==='result'){hint('Erst unten eintragen, was oben liegt.');return}setStart(n);renderPred()});
-faceButtons($('truthFaces'),recordTruth);
-$('bLive').onclick=()=>startLive(true);
-$('bMic').onclick=()=>startLive(false);
+faceButtons($('startFaces'),n=>{if(st==='shaking'||st==='settling'){hint('Während des Wurfs nicht änderbar.');return}if(st==='result'){hint('Erst unten eintragen, was oben liegt.');return}AV.pinned=true;setStart(n);renderPred();hint(`Startzahl ${n} von Hand gesetzt. Die Kamera ändert sie bis zum nächsten Wurf nicht.`)});
+faceButtons($('truthFaces'),n=>recordTruth(n,false));
+$('bLive').onclick=()=>startLive();
+$('manualBox').addEventListener('toggle',()=>ov.classList.toggle('drawing',$('manualBox').open));
 $('bDemo').onclick=startDemo;
 $('bGo').onclick=()=>{if(st==='ready'&&actx)beginThrow(actx.currentTime-0.02)};
 $('bStop').onclick=()=>{if(st==='shaking'){st='settling';settleT=simT;closeSpan(actx.currentTime)}};
 $('bReset').onclick=()=>{if(st!=='off'){res=null;toReady();$('truthMsg').textContent=''}};
 $('bSkip').onclick=()=>{if(st==='result'){toReady();$('truthMsg').textContent='Übersprungen. Startseite prüfen, dann weiter.'}};
-const readInto=(which)=>{const r=readPips();if(r.err){hint(r.err);(which==='end'?$('truthMsg'):$('hint')).textContent=r.err;return}
-  if(which==='start'){if(st==='ready'||st==='off'){setStart(r.n);renderPred()}hint(`${r.n} Augen erkannt – als Startseite gesetzt. Falsch? Einfach oben antippen.`)}
-  else{for(const b of $('truthFaces').children)b.classList.toggle('sug',+b.dataset.n===r.n);$('truthMsg').textContent=`${r.n} Augen erkannt. Stimmt das? Dann die markierte ${r.n} antippen.`}};
+const readInto=(which)=>{let r;
+  if(dieBox)r=readPips();else{const d=findDie();if(d){AV.last=d;AV.lastT=performance.now();pipShow=null;r={n:d.n}}else r={err:'Kein Würfel im Bild gefunden. Würfel sichtbar hinlegen, Licht an, schräg von oben filmen.'}}
+  if(r.err){hint(r.err);(which==='end'?$('truthMsg'):$('hint')).textContent=r.err;return}
+  if(which==='start'){if(st==='ready'||st==='off'){setStart(r.n);renderPred()}hint(`${r.n} Augen erkannt – als Startseite gesetzt. Falsch? Einfach antippen.`)}
+  else if(st==='result')recordTruth(r.n,true)};
 $('bReadStart').onclick=()=>readInto('start');
 $('bReadEnd').onclick=()=>readInto('end');
 const setMode=m=>{boxMode=m;$('mCup').setAttribute('aria-pressed',String(m==='cup'));$('mDie').setAttribute('aria-pressed',String(m==='die'));hint(m==='cup'?'Zieh im Kamerabild einen Rahmen um den Becher.':'Zieh im Kamerabild einen engen Rahmen um die Oberseite des Würfels.')};
 $('mCup').onclick=()=>setMode('cup');$('mDie').onclick=()=>setMode('die');
 $('mClr').onclick=()=>{cupT=null;dieBox=null;camTrack.length=0;pipShow=null;hint('Rahmen gelöscht.')};
 $('bFlip').onclick=flipCam;
-$('bUndo').onclick=()=>{if(log.length){log.pop();saveLog();renderScore()}};
+$('bUndo').onclick=()=>{if(log.length){log.pop();saveLog();renderScore();if(fix&&fix.i>=log.length){fix=null;renderTruth()}}};
 let clearArm=0;$('bClear').onclick=e=>{if(!log.length)return;if(Date.now()-clearArm>4000){clearArm=Date.now();e.target.textContent='Wirklich alles löschen?';setTimeout(()=>{e.target.textContent='Alles löschen'},4000);return}log=[];saveLog();renderScore();e.target.textContent='Alles löschen'};
 $('bCopy').onclick=async e=>{const n=log.length,k=log.filter(o=>o.pred===o.actual).length;
   const txt=[`Würfel-Schüttel-Test: ${k} Treffer bei ${n} Würfen (Raten: ${fmt(n/6,1)})`,...log.map((o,i)=>`Wurf ${i+1}: Start ${o.start}, Tipp ${o.pred} (${pct(o.pp)}), echt ${o.actual}, ${o.hits} Aufschläge`)].join('\n');
@@ -769,11 +937,11 @@ const bindNum=(id,key,lo,hi)=>{const el=$(id);el.value=cfg[key];el.addEventListe
 bindNum('sD','D',3,20);bindNum('sH','H',3,20);bindNum('sS','S',0.8,3);
 $('sSens').value=cfg.sens;$('oSens').textContent=cfg.sens;$('sSens').addEventListener('input',e=>{cfg.sens=+e.target.value;$('oSens').textContent=cfg.sens;saveCfg()});
 $('sTrip').value=String(cfg.trip);$('sTrip').addEventListener('change',e=>{cfg.trip=+e.target.value;saveCfg()});
-$('sN').value=String(cfg.N);$('sN').addEventListener('change',e=>{cfg.N=+e.target.value;saveCfg();if(st==='off'||st==='ready')resetEnsemble(cfg.start);else hint('Gilt ab dem nächsten Wurf.')});
+$('sN').value=cfg.Nauto?'0':String(cfg.N);$('sN').addEventListener('change',e=>{const v=+e.target.value;cfg.Nauto=v===0;if(v)cfg.N=v;AV.nMsg='';saveCfg();if(st==='off'||st==='ready')resetEnsemble(cfg.start);else hint('Gilt ab dem nächsten Wurf.')});
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&micOn){try{if(navigator.wakeLock)wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}});
 
 setGeo();resetEnsemble(cfg.start);setStart(cfg.start);renderPred();renderTruth();renderScore();
-window.WST={get gain(){return gainA},get nRes(){return nRes},get cstat(){const c=P.map(d=>d.nC).sort((a,b)=>a-b);return{min:c[0],med:c[c.length>>1],max:c[c.length-1]}},get state(){return st},get hits(){return hits.length},get res(){return res},get cup(){return cupT&&{ok:cupT.ok,cost:cupT.cost,x:cupT.x,y:cupT.y}},get track(){return camTrack.length},get ess(){return ess},get P(){return P},readPips,setDie:b=>{dieBox=b},setCupBox:b=>setCup(b),get video(){return vid}};
+window.WST={get gain(){return gainA},get nRes(){return nRes},get cstat(){const c=P.map(d=>d.nC).sort((a,b)=>a-b);return{min:c[0],med:c[c.length>>1],max:c[c.length-1]}},get state(){return st},get hits(){return hits.length},get res(){return res},get cup(){return cupT&&{ok:cupT.ok,cost:cupT.cost,x:cupT.x,y:cupT.y,w:cupT.w,h:cupT.h,auto:cupT.auto}},get track(){return camTrack.length},get ess(){return ess},get P(){return P},readPips,findDie,setDie:b=>{dieBox=b},setCupBox:b=>setCup(b),get video(){return vid},get av(){const l=AV.last;return{stable:AV.stable&&AV.stable.n,covered:AV.covered,run:AV.run,last:l&&{n:l.n,x:Math.round(l.x),y:Math.round(l.y),face:Math.round(l.face)},thrAdj,N:cfg.N,start:cfg.start,pinned:AV.pinned,lum:Math.round(AV.lum)}},get log(){return log},dbg:(x0,y0,x1,y1)=>{const k=AV.dbgK;return(AV.dbgC||[]).filter(c=>c.x/k>=x0&&c.x/k<=x1&&c.y/k>=y0&&c.y/k<=y1).map(c=>({x:Math.round(c.x/k),y:Math.round(c.y/k),a:c.a,rx:+c.rx.toFixed(1),ry:+c.ry.toFixed(1),v:Math.round(c.v),q25:Math.round(c.q25),med:Math.round(c.med),q75:Math.round(c.q75),pip:c.ring!=null}))}};
 requestAnimationFrame(loop);
 })();
 </script>

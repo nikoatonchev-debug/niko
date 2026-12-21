@@ -126,10 +126,10 @@ details.band summary{cursor:pointer;font:700 17px "Space Grotesk",sans-serif;min
       <div class="badge" id="badge" hidden aria-live="polite"><img id="snapImg" alt="Foto, das Claude gelesen hat"><span id="badgeTxt"></span></div>
       <div class="start" id="startBox">
         <p class="disp">Würfel hinlegen, Becher drüber, schütteln. Welche Zahl oben liegt, liest Claude auf einem Foto.</p>
-        <button id="bLive" class="pri">Starten</button>
+        <button id="bLive" class="pri">Kamera und Mikrofon erlauben</button>
         <button id="bDemo">Demo-Wurf ohne Kamera</button>
         <p class="note">Nutzt Kamera und Mikrofon. Der Ton bleibt in deinem Browser. Nur wenn du auf „lesen“ tippst, geht ein Foto an Claude.</p>
-        <p class="note">In der Claude-App auf dem Handy gehen Kamera und Mikrofon meist nicht. Dann den Chat am Computer oder auf claude.ai im Browser öffnen.</p>
+        <p class="note">Kommt keine Frage nach der Erlaubnis? In der Claude-App (Handy und Teile der Desktop-App) gibt Claude Kamera und Mikrofon nicht frei. Dann den Link in Chrome, Edge oder Safari auf claude.ai öffnen.</p>
         <p class="err" id="err" hidden></p>
       </div>
       <div class="hint" id="hint"></div>
@@ -584,7 +584,7 @@ function setStart(n){cfg.start=n;saveCfg();for(const b of $('startFaces').childr
 
 /* ---------- Geräte starten ---------- */
 function errText(e){const n=e&&e.name;
-  if(n==='NotAllowedError'||n==='SecurityError')return'Kamera und Mikrofon sind hier nicht erlaubt. In der Claude-App auf dem Handy gehen sie meist gar nicht: dann den Chat am Computer oder auf claude.ai im Browser öffnen.';
+  if(n==='NotAllowedError'||n==='SecurityError')return NOCAM;
   if(n==='NotFoundError')return'Keine Kamera und kein Mikrofon gefunden.';
   if(n==='NotReadableError')return'Kamera oder Mikrofon wird gerade von einer anderen App benutzt.';
   return'Start fehlgeschlagen: '+(e&&e.message||e);}
@@ -592,18 +592,28 @@ function showErr(t){const el=$('err');el.textContent=t;el.hidden=false}
 function hint(t){$('hint').textContent=t;hintUntil=performance.now()+5000}
 let hintUntil=0;
 const VC=()=>({facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}});
-async function startLive(){
+const AUTO='wst.autostart',NOCAM='Kamera und Mikrofon gehen in dieser Ansicht nicht. In der Claude-App am Handy und in Teilen der Desktop-App gibt Claude sie nicht frei. Öffne den Link in Chrome, Edge oder Safari auf claude.ai. Bis dahin kannst du unten Fotos wählen oder die Zahl antippen.';
+function autoFlag(v){try{v?sessionStorage.setItem(AUTO,'1'):sessionStorage.removeItem(AUTO)}catch(e){}}
+function autoFlagged(){try{return sessionStorage.getItem(AUTO)==='1'}catch(e){return false}}
+let permNS=null;
+async function startLive(auto){
   $('err').hidden=true;
   const md=navigator.mediaDevices,ac={echoCancellation:false,noiseSuppression:false,autoGainControl:false};let s=null,e1=null;
-  if(md&&md.getUserMedia){
-    try{s=await md.getUserMedia({audio:ac,video:VC()})}catch(e){e1=e;
-      try{s=await md.getUserMedia({audio:ac})}catch(e2){try{s=await md.getUserMedia({video:VC()})}catch(e3){}}}}
-  if(!s){showErr((e1?errText(e1):'Hier gibt es keinen Zugriff auf Kamera oder Mikrofon.')+' Unten kannst du trotzdem Fotos wählen und den Wurf von Hand starten.');if(st==='off')toReady();return}
+  if(!md||!md.getUserMedia){showErr(NOCAM);if(st==='off')toReady();return}
+  /* Erlaubt man bei Claude, lädt die Seite neu: das Merkzeichen startet sie danach von selbst */
+  if(auto)autoFlag(false);else{autoFlag(true);if(permNS&&typeof permNS.request==='function'){try{await permNS.request(['camera','microphone'])}catch(e){}}}
+  try{s=await md.getUserMedia({audio:ac,video:VC()})}catch(e){e1=e;const n=e&&e.name;
+    if(n==='NotFoundError'||n==='OverconstrainedError'||n==='NotReadableError'){try{s=await md.getUserMedia({audio:ac})}catch(e2){try{s=await md.getUserMedia({video:VC()})}catch(e3){}}}}
+  if(!s){const n=e1&&e1.name,blocked=n==='NotAllowedError'||n==='SecurityError';
+    if(blocked&&!auto)showErr('Hat Claude gerade nach Kamera und Mikrofon gefragt? Nach dem Erlauben lädt die Seite neu und startet von selbst. Kam keine Frage: '+NOCAM);
+    else{autoFlag(false);showErr(e1?errText(e1):NOCAM)}
+    if(st==='off')toReady();return}
+  autoFlag(false);
   const at=s.getAudioTracks(),vt=s.getVideoTracks();
   if(at.length){try{await ensureAudio();micStream=new MediaStream(at);actx.createMediaStreamSource(micStream).connect(tap);micOn=true;demoOn=false}catch(e){hint('Audio-Verarbeitung startet nicht: '+e.message)}}
   if(vt.length){camStream=new MediaStream(vt);vid.srcObject=camStream;camOn=true;try{await vid.play()}catch(e){}}
   $('startBox').hidden=true;
-  $('camInfo').textContent=camOn&&micOn?'Kamera + Mikrofon':camOn?'nur Kamera':'nur Mikrofon';
+  $('camInfo').textContent=camOn&&micOn?'live: Kamera + Mikrofon':camOn?'live: nur Kamera':'live: nur Mikrofon';
   if(st!=='shaking'&&st!=='settling'){res=null;toReady()}
   hint(camOn?'Leg den Würfel offen ins Bild und tipp unten auf „Startzahl lesen“.':'Keine Kamera: Startzahl antippen oder „Foto wählen“, dann schütteln.');
   try{if(navigator.wakeLock)wakeLock=await navigator.wakeLock.request('screen')}catch(e){}
@@ -701,7 +711,7 @@ function autoItems(){
     :cl==='ok'?['ok','Claude',lastRead&&lastRead.n?`verbunden · zuletzt gelesen: ${lastRead.n}${lastRead.unsure?' (unsicher)':''}`:'verbunden · liest, wenn du auf „lesen“ tippst']
     :cl==='wait'?['','Claude','verbindet sich …']
     :['warn','Claude',cl==='noimg'?'kann hier keine Fotos lesen':cl==='denied'?'nicht erlaubt':'in dieser Ansicht nicht da']);
-  L.push(camOn?['ok','Kamera','an · nur für die Fotos, keine Rahmen']:['','Kamera',st==='off'?'startet mit „Starten“':'aus · „Foto wählen“ oder Zahl antippen']);
+  L.push(camOn?['ok','Kamera','an · nur für die Fotos, keine Rahmen']:['','Kamera',st==='off'?'startet nach „erlauben“ oben':'aus · „Foto wählen“ oder Zahl antippen']);
   L.push(!micOn?['','Mikrofon',demoOn?'Demo-Ton':st==='off'?'aus':'aus · Wurf von Hand starten und beenden']:thrAdj>0?['warn','Mikrofon',`Störgeräusche · ${thrAdj} dB unempfindlicher`]:thrAdj<0?['ok','Mikrofon',`leise Klacker · ${-thrAdj} dB empfindlicher`]:['ok','Mikrofon','Schwelle passt']);
   L.push([lagWarn?'warn':'ok','Rechnen',AU.nMsg||`${cfg.N} Würfel${cfg.Nauto?', passt sich an':''}`]);
   return L;
@@ -802,6 +812,19 @@ document.addEventListener('visibilitychange',async()=>{if(document.visibilitySta
 $('sQ').value=String(cfg.g?1:0);$('sQ').addEventListener('change',e=>{cfg.g=+e.target.value?1:0;saveCfg()});
 
 setGeo();resetEnsemble(cfg.start);setStart(cfg.start);renderPred();renderTruth();renderScore();
+/* Beim Öffnen: schon erlaubt (oder gerade erlaubt und neu geladen) -> gleich starten, sonst groß nach Erlaubnis fragen */
+(async()=>{
+  if(!autoFlagged()){
+    const c=window.claude;
+    try{if(c&&typeof c.use==='function')permNS=await Promise.race([c.use('permissions'),new Promise(r=>setTimeout(()=>r(null),1500))])}catch(e){}
+    const q=async n=>{try{if(permNS&&typeof permNS.state==='function'){const v=await permNS.state(n);if(typeof v==='string')return v}}catch(e){}try{return(await navigator.permissions.query({name:n})).state}catch(e){return''}};
+    const cs=await q('camera'),ms=await q('microphone');
+    if(cs==='unavailable'&&ms==='unavailable'){showErr(NOCAM);$('bLive').hidden=true;return}
+    if(!(cs==='granted'&&ms==='granted'))return;
+  }
+  if(st==='off'&&!micOn&&!camOn)startLive(true);
+})();
+addEventListener('pagehide',()=>{for(const m of[camStream,micStream])if(m)m.getTracks().forEach(t=>t.stop())});
 window.WST={get state(){return st},get hits(){return hits.length},get res(){return res},get log(){return log},get cl(){return cl},get busy(){return!!busy},get start(){return cfg.start},get thrAdj(){return thrAdj},get ess(){return ess},get gain(){return gainA}};
 requestAnimationFrame(loop);
 })();
